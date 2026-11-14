@@ -28,3 +28,20 @@
   A message with any invalid quote is rejected entirely rather than partly applied.
 
 - No validation library: three message shapes did not justify the dependency.
+
+## 3 — Price engine: one shared generator, integer ticks, bounded history
+
+- A single `PriceEngine` runs for the whole server and knows nothing about HTTP or
+  WebSockets. Clients subscribe to it; its cost does not grow with the number of clients.
+
+- Prices are stored as integer ticks (units of the last decimal) and converted to
+  decimals in one place, which avoids floating-point drift from repeated additions.
+
+- The engine stores midpoint and half-spread, so `ask >= bid` holds by construction.
+
+- Prices follow a random walk of 1-3 ticks, kept within 20% of their starting value so
+  a long-running server cannot drift to nonsense prices.
+
+- Changes are emitted as one batch per 100 ms tick, not one event per price.
+
+- Chart history is sampled once per second and capped at 60 points per pair.
