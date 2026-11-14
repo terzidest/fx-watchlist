@@ -87,11 +87,13 @@ export function isPairInfo(x: unknown): x is PairInfo {
   );
 }
 
+/**
+ * Number.isFinite rejects NaN, Infinity and anything that is not a number,
+ * all of which `typeof bid === "number"` would let through or miss.
+ * */
 export function isQuote(x: unknown): x is Quote {
   if (!isObject(x) || !isNonEmptyString(x.symbol)) return false;
   const { bid, ask, ts } = x;
-  // Number.isFinite rejects NaN, Infinity and anything that is not a number,
-  // all of which `typeof bid === "number"` would let through or miss.
   return (
     Number.isFinite(bid) &&
     Number.isFinite(ask) &&
