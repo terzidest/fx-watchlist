@@ -40,6 +40,8 @@ export interface WsLayer {
   readonly clientCount: number;
   /** Cuts every connection and, for `refuseForMs`, turns away new ones. Used to simulate an outage. */
   dropConnections(refuseForMs: number): number;
+  /** Makes every client go through the "unexpected server error" path. Used to demonstrate that state. */
+  simulateServerError(): number;
   /** Closes everything for shutdown. */
   close(): void;
 }
@@ -198,6 +200,12 @@ export function attachWsServer(server: Server, engine: PriceEngine): WsLayer {
       // what a real network failure looks like from the browser.
       for (const ws of clients.keys()) ws.terminate();
       return dropped;
+    },
+
+    simulateServerError() {
+      const affected = clients.size;
+      for (const ws of [...clients.keys()]) failClient(ws, new Error("Simulated server error (debug endpoint)"));
+      return affected;
     },
 
     close() {

@@ -1,1 +1,10 @@
 @import "tailwindcss";
+
+/*
+ * While prices are not current (connection lost, or updates paused) the live
+ * values are dimmed. They stay readable, but no longer look like the latest
+ * prices. The pair name and the favourite star are not dimmed: they are still true.
+ */
+.is-stale .ag-cell.live-value {
+  opacity: 0.45;
+}

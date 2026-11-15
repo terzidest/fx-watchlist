@@ -72,6 +72,8 @@ const latest = new Map<string, Row>(); // the current row of every pair
 const pending = new Map<string, Row>(); // rows changed since the last flush
 let sink: RowSink | null = null;
 let frame: number | null = null; // id of the scheduled animation frame, if any
+let paused = false; // while true, nothing is handed to the grid
+let resetWhilePaused = false; // a snapshot arrived during the pause and still has to be shown
 
 /**
  * Hands the changed rows to the grid and empties the buffer.
@@ -83,7 +85,7 @@ let frame: number | null = null; // id of the scheduled animation frame, if any
  */
 function flush(): void {
   frame = null;
-  if (!sink || pending.size === 0) return;
+  if (!sink || paused || pending.size === 0) return;
   sink.update([...pending.values()]);
   pending.clear();
 }
@@ -101,7 +103,9 @@ export const rowStore = {
       if (info) latest.set(quote.symbol, toRow(info, quote, previous.get(quote.symbol)));
     }
 
-    sink?.reset([...latest.values()]);
+    // While paused the screen must not change, so the new rows wait for resume.
+    if (paused) resetWhilePaused = true;
+    else sink?.reset([...latest.values()]);
   },
 
   applyUpdate(quotes: Quote[]): void {
@@ -118,7 +122,26 @@ export const rowStore = {
     }
 
     // Ask for one flush on the next frame, however many updates arrive before it.
-    if (frame === null && pending.size > 0) frame = requestAnimationFrame(flush);
+    if (!paused && frame === null && pending.size > 0) frame = requestAnimationFrame(flush);
+  },
+
+  /**
+   * Pausing freezes what the grid shows and nothing else. Messages keep
+   * arriving and `latest` keeps following them, so resuming needs no
+   * reconnect: the grid simply receives everything that changed meanwhile.
+   */
+  setPaused(value: boolean): void {
+    if (paused === value) return;
+    paused = value;
+    if (paused) return;
+
+    if (resetWhilePaused) {
+      resetWhilePaused = false;
+      pending.clear(); // the reset below already contains the newest rows
+      sink?.reset([...latest.values()]);
+    } else if (frame === null && pending.size > 0) {
+      frame = requestAnimationFrame(flush);
+    }
   },
 
   /**

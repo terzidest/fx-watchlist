@@ -14,12 +14,15 @@ import {
   type ColDef,
   type GridApi,
   type GridReadyEvent,
+  type IRowNode,
   type ValueFormatterParams,
 } from "ag-grid-community";
 import { AgGridReact, type CustomCellRendererProps } from "ag-grid-react";
 import { useCallback, useEffect, useState } from "react";
+import { formatTime, normaliseSymbol } from "../lib/format";
 import { rowStore, type Direction, type Row } from "../lib/rows";
-import { useWatchlistStore } from "../store/watchlistStore";
+import { selectIsStale, useWatchlistStore } from "../store/watchlistStore";
+import { EmptyState, type EmptyReason } from "./EmptyState";
 
 // AG Grid is split into modules; this registers the free ones, once.
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -35,13 +38,6 @@ const theme = themeQuartz.withPart(colorSchemeDark).withParams({
 // ---------------------------------------------------------------------------
 // Formatting
 // ---------------------------------------------------------------------------
-
-const timeFormat = new Intl.DateTimeFormat(undefined, {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hour12: false,
-});
 
 /** Shows a price with the number of decimals its pair uses. */
 const formatPrice = (params: ValueFormatterParams<Row, number>): string =>
@@ -63,6 +59,31 @@ function DirectionCell({ value }: CustomCellRendererProps<Row, Direction>) {
   return <span className={direction.className}>{direction.label}</span>;
 }
 
+/**
+ * The star in front of each pair. It reads its own pair's favourite state from
+ * the store, so starring one pair re-renders that one cell and nothing else.
+ */
+function FavouriteCell({ data }: CustomCellRendererProps<Row>) {
+  const symbol = data?.symbol ?? "";
+  const isFavourite = useWatchlistStore((state) => state.favourites.has(symbol));
+  const toggleFavourite = useWatchlistStore((state) => state.toggleFavourite);
+
+  return (
+    <button
+      type="button"
+      onClick={() => toggleFavourite(symbol)}
+      // aria-pressed tells assistive technology whether the star is on; the
+      // shape (filled or outlined) tells everyone else, without relying on colour.
+      aria-pressed={isFavourite}
+      aria-label={isFavourite ? `Remove ${symbol} from favourites` : `Add ${symbol} to favourites`}
+      title={isFavourite ? "Remove from favourites" : "Add to favourites"}
+      className={`h-full w-full text-base leading-none hover:text-amber-200 ${isFavourite ? "text-amber-300" : "text-slate-500"}`}
+    >
+      {isFavourite ? "★" : "☆"}
+    </button>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Columns
 // ---------------------------------------------------------------------------
@@ -78,24 +99,36 @@ const priceColumn = (
   field,
   headerName,
   valueFormatter: formatPrice,
-  cellClass: NUMERIC,
+  cellClass: `${NUMERIC} live-value`,
   headerClass: "ag-right-aligned-header",
   enableCellChangeFlash: flashOnChange, // brief tint when the value changes
 });
 
 const columnDefs: ColDef<Row>[] = [
+  {
+    colId: "favourite",
+    headerName: "",
+    headerTooltip: "Favourite",
+    cellRenderer: FavouriteCell,
+    cellClass: "p-0",
+    flex: 0,
+    width: 44,
+    minWidth: 44,
+    sortable: false,
+    resizable: false,
+  },
   { field: "symbol", headerName: "Pair", cellClass: "font-medium", sort: "asc" },
   priceColumn("bid", "Bid", true),
   priceColumn("ask", "Ask", true),
   priceColumn("spread", "Spread", true),
   // Mid moves whenever bid or ask does, so flashing it too would only add noise.
   priceColumn("mid", "Mid", false),
-  { field: "direction", headerName: "Movement", cellRenderer: DirectionCell },
+  { field: "direction", headerName: "Movement", cellRenderer: DirectionCell, cellClass: "live-value" },
   {
     field: "ts",
     headerName: "Updated",
-    valueFormatter: (params) => (params.value == null ? "" : timeFormat.format(params.value)),
-    cellClass: `${NUMERIC} text-slate-400`,
+    valueFormatter: (params) => (params.value == null ? "" : formatTime(params.value)),
+    cellClass: `${NUMERIC} text-slate-400 live-value`,
     headerClass: "ag-right-aligned-header",
   },
 ];
@@ -106,15 +139,45 @@ const defaultColDef: ColDef<Row> = { flex: 1, minWidth: 110, sortable: true, res
 const getRowId = (params: { data: Row }): string => params.data.symbol;
 
 // ---------------------------------------------------------------------------
+// Filtering
+// ---------------------------------------------------------------------------
+// Search and "favourites only" are one filter that the grid applies to rows it
+// already has, so prices keep updating underneath whatever is hidden. These
+// functions read the store directly: the grid calls them, not React.
+
+const isExternalFilterPresent = (): boolean => {
+  const { search, favouritesOnly } = useWatchlistStore.getState();
+  return favouritesOnly || normaliseSymbol(search) !== "";
+};
+
+const doesExternalFilterPass = (node: IRowNode<Row>): boolean => {
+  if (!node.data) return false;
+  const { search, favouritesOnly, favourites } = useWatchlistStore.getState();
+  if (favouritesOnly && !favourites.has(node.data.symbol)) return false;
+  // "eurusd", "eur/usd" and "EUR usd" all match EUR/USD.
+  return normaliseSymbol(node.data.symbol).includes(normaliseSymbol(search));
+};
+
+// The component's own empty states (below) replace the grid's generic "No Rows To Show".
+const SUPPRESSED_OVERLAYS = ["noRows", "noMatchingRows"] as const;
+
+// ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
 export function WatchlistGrid() {
   const hasData = useWatchlistStore((state) => state.hasData);
-  const [api, setApi] = useState<GridApi<Row> | null>(null);
+  const status = useWatchlistStore((state) => state.status);
+  const isStale = useWatchlistStore(selectIsStale);
+  const search = useWatchlistStore((state) => state.search);
+  const favouritesOnly = useWatchlistStore((state) => state.favouritesOnly);
+  const favourites = useWatchlistStore((state) => state.favourites);
 
-  // The grid tells us when its API exists; keeping it in state lets the effect
-  // below react to it.
+  const [api, setApi] = useState<GridApi<Row> | null>(null);
+  const [visibleRows, setVisibleRows] = useState(0);
+
+  // The grid tells us when its API exists; keeping it in state lets the
+  // effects below react to it.
   const onGridReady = useCallback((event: GridReadyEvent<Row>) => setApi(event.api), []);
 
   // Connect the row store to the grid. From here on rows are pushed straight
@@ -134,15 +197,40 @@ export function WatchlistGrid() {
     });
   }, [api]);
 
+  // When the search, the toggle or the favourites change, ask the grid to run
+  // the filter again.
+  useEffect(() => {
+    if (api && !api.isDestroyed()) api.onFilterChanged();
+  }, [api, search, favouritesOnly, favourites]);
+
+  // Fired by the grid whenever its rows change. Setting the same number again
+  // does not re-render, so this is cheap even though prices update constantly.
+  const onModelUpdated = useCallback(() => {
+    if (api && !api.isDestroyed()) setVisibleRows(api.getDisplayedRowCount());
+  }, [api]);
+
+  // Which empty state applies, if any.
+  let emptyReason: EmptyReason | null = null;
+  if (!hasData) {
+    if (status === "unavailable") emptyReason = "unreachable";
+  } else if (visibleRows === 0) {
+    emptyReason = normaliseSymbol(search) !== "" ? "no-results" : "no-favourites";
+  }
+
   return (
-    <div className="h-full w-full">
+    // "is-stale" dims the live values (see index.css) while they are not current.
+    <div className={`relative h-full w-full ${isStale ? "is-stale" : ""}`}>
       <AgGridReact<Row>
         theme={theme}
         columnDefs={columnDefs}
         defaultColDef={defaultColDef}
         getRowId={getRowId}
         onGridReady={onGridReady}
-        loading={!hasData}
+        onModelUpdated={onModelUpdated}
+        isExternalFilterPresent={isExternalFilterPresent}
+        doesExternalFilterPass={doesExternalFilterPass}
+        loading={!hasData && status !== "unavailable"}
+        suppressOverlays={[...SUPPRESSED_OVERLAYS]}
         animateRows={false} // rows sliding around on every re-sort would hurt readability
         // A changed cell is tinted for a moment, then fades. Kept short and
         // faint on purpose: with many prices moving every second, a long or
@@ -151,6 +239,13 @@ export function WatchlistGrid() {
         cellFadeDuration={220}
         suppressCellFocus
       />
+
+      {emptyReason && (
+        // Covers the table body but leaves the column headers visible.
+        <div className="absolute inset-x-0 bottom-0 top-[35px]">
+          <EmptyState reason={emptyReason} />
+        </div>
+      )}
     </div>
   );
 }

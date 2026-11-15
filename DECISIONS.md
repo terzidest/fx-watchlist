@@ -96,3 +96,24 @@
 
   - Changed cells get a short, faint tint on Bid/Ask/Spread only; direction is shown as an
     arrow plus a word. AG Grid's default flash made the table unreadable at this update rate.
+
+    ## 6 — Operational UI: one derived display state, pause without disconnecting, validated favourites
+
+  - Connection status, paused and recovered are reduced to a single display state by one
+    selector. The status pill, the notices and the dimming of stale values all read it.
+
+  - Every state has an icon and wording of its own; nothing is signalled by colour alone.
+    While prices are not current (connection lost or paused) the live values are dimmed
+    and a notice says since when.
+
+  - Pause only stops the table repainting. The socket stays open and the latest prices
+    keep being tracked, so resume is instant and needs no resync.
+
+  - Search and "favourites only" are an AG Grid external filter, so hidden rows keep
+    updating. Search ignores case, slashes and spaces.
+
+  - Favourites are stored in localStorage as a list of symbols. Stored data is validated
+    on read and falls back to none; a failed save is reported to the user.
+
+  - A "Demo controls" menu, visually separate from the product UI, lets a reviewer trigger
+    a dropped connection, timed outages and a server error.

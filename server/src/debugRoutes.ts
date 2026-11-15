@@ -34,5 +34,17 @@ export function createDebugRoutes(ws: WsLayer): Router {
     res.json({ dropped, refusingForSeconds: seconds });
   });
 
+  /**
+   * POST /api/debug/server-error
+   *
+   * Sends every client an `error` message and closes its connection, exactly
+   * as the server does when something unexpected breaks while serving it.
+   */
+  router.post("/server-error", (_req, res) => {
+    const affected = ws.simulateServerError();
+    console.log(`[debug] simulated a server error for ${affected} client(s)`);
+    res.json({ affected });
+  });
+
   return router;
 }
