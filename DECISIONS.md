@@ -46,6 +46,11 @@
 
 - Chart history is sampled once per second and capped at 60 points per pair.
 
+- Pairs are grouped into three activity tiers (major ~5 updates/s, minor ~3/s, exotic
+  ~2/s) with tighter spreads on busier pairs, so well-known pairs are visibly busier
+  while every pair still updates multiple times a second. All major and minor pairs
+  are always included; the rest are a random pick of exotics.
+
 ## 4 — WebSocket layer: snapshot then updates, per-connection seq, cut slow or dead clients
 
 - Each connection gets a full snapshot (seq 0), then one batched update per engine tick.
@@ -68,3 +73,26 @@
   status (404, 503, later 401) before it becomes a WebSocket.
 
 - `POST /api/debug/drop-connections?seconds=N` simulates an outage for the reviewer.
+
+  ## 5 — Client: fast data outside React, one socket, one flush per frame
+  - Prices never go through React state. The latest row per pair lives in a plain module
+    (`rows.ts`) and is pushed to AG Grid with `applyTransaction`, so a price change
+    repaints cells without a React render. Zustand holds only slow state (connection
+    status, later pause/search/favourites).
+
+  - Changed rows are buffered in a Map keyed by symbol and flushed once per animation
+    frame. The buffer cannot exceed one entry per pair, even in a background tab where
+    frames are paused.
+
+  - A single socket manager (`priceSocket.ts`) lives outside React. `connect()` is a no-op
+    while a socket exists, which prevents duplicate connections (including under StrictMode).
+
+  - Every message is JSON-parsed in a try/catch and validated; invalid ones are counted and
+    logged, never applied. A sequence gap triggers a reconnect and a fresh snapshot.
+
+  - Reconnect uses exponential backoff with jitter (0.5 s up to 10 s). After 5 failures the
+    status becomes "unavailable" but retries continue. 5 s of silence on an open socket is
+    treated as a dead connection.
+
+  - Changed cells get a short, faint tint on Bid/Ask/Spread only; direction is shown as an
+    arrow plus a word. AG Grid's default flash made the table unreadable at this update rate.
