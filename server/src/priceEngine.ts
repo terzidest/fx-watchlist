@@ -171,6 +171,11 @@ export class PriceEngine {
     return pair ? [...pair.history] : null; // a copy, so callers cannot change engine state
   }
 
+  /** How many listeners are subscribed right now. Reported by /api/health. */
+  get listenerCount(): number {
+    return this.listeners.size;
+  }
+
   /**
    * Registers a listener that is called after every tick with the quotes that
    * changed. Returns a function that removes the listener; whoever subscribes

@@ -45,3 +45,26 @@
 - Changes are emitted as one batch per 100 ms tick, not one event per price.
 
 - Chart history is sampled once per second and capped at 60 points per pair.
+
+## 4 — WebSocket layer: snapshot then updates, per-connection seq, cut slow or dead clients
+
+- Each connection gets a full snapshot (seq 0), then one batched update per engine tick.
+  Snapshot and subscription happen in the same synchronous block, so no update can be
+  missed or duplicated in between.
+
+- `seq` is per connection. The quotes of a tick are serialised once and shared by all
+  clients; only the seq differs.
+
+- A client that falls too far behind (over 1 MB queued) is disconnected rather than
+  having updates skipped, so it resyncs from a snapshot instead of silently showing
+  stale prices.
+
+- A ping every 15 s detects clients that vanished without closing.
+
+- All per-client cleanup runs from the socket's `close` event, the one event that fires
+  for every way a connection can end.
+
+- The upgrade request is handled manually so a connection can be refused with an HTTP
+  status (404, 503, later 401) before it becomes a WebSocket.
+
+- `POST /api/debug/drop-connections?seconds=N` simulates an outage for the reviewer.
