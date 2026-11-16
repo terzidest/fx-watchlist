@@ -7,8 +7,15 @@
 
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
-import { CLOSE_SESSION_ENDED, type ErrorMessage, type Quote, type SnapshotMessage } from "@fx/shared";
-import { WebSocket, WebSocketServer } from "ws";
+import {
+  CLOSE_SESSION_ENDED,
+  parseClientMessage,
+  type ErrorMessage,
+  type HistoryMessage,
+  type Quote,
+  type SnapshotMessage,
+} from "@fx/shared";
+import { WebSocket, WebSocketServer, type RawData } from "ws";
 import type { PriceEngine } from "./priceEngine";
 import type { Session, SessionStore } from "./sessions";
 
@@ -125,6 +132,40 @@ export function attachWsServer(server: Server, engine: PriceEngine, sessions: Se
     ws.close(CLOSE_INTERNAL_ERROR, "internal error");
   };
 
+  // --- Messages from a client --------------------------------------------------
+  // The only thing a client can ask for is the chart history of one pair.
+  // Whatever arrives is checked before it is used. A bad request gets an error
+  // reply and the connection stays open: one malformed message is not a reason
+  // to cut off the price stream. (Messages over 1 KB never get this far; the
+  // WebSocket library closes the connection, see `maxPayload` above.)
+  const handleClientMessage = (ws: WebSocket, data: RawData): void => {
+    const reject = (code: string, message: string): void => {
+      console.warn(`[ws] rejected client message: ${code}`);
+      const reply: ErrorMessage = { type: "error", code, message };
+      ws.send(JSON.stringify(reply));
+    };
+
+    try {
+      let raw: unknown;
+      try {
+        raw = JSON.parse(data.toString());
+      } catch {
+        return reject("BAD_REQUEST", "The request was not valid JSON.");
+      }
+
+      const request = parseClientMessage(raw);
+      if (!request) return reject("BAD_REQUEST", "The request was not understood.");
+
+      const points = engine.getHistory(request.symbol);
+      if (!points) return reject("UNKNOWN_SYMBOL", `There is no pair called ${request.symbol}.`);
+
+      const reply: HistoryMessage = { type: "history", symbol: request.symbol, points };
+      ws.send(JSON.stringify(reply));
+    } catch (err) {
+      failClient(ws, err);
+    }
+  };
+
   // --- A new connection ------------------------------------------------------
   wss.on("connection", (ws: WebSocket, _req: IncomingMessage, session: Session) => {
     const state: ClientState = {
@@ -138,6 +179,7 @@ export function attachWsServer(server: Server, engine: PriceEngine, sessions: Se
     ws.on("pong", () => {
       state.isAlive = true;
     });
+    ws.on("message", (data) => handleClientMessage(ws, data));
     ws.on("error", (err) => {
       console.error("[ws] socket error:", err.message);
     });

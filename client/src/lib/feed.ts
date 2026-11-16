@@ -7,6 +7,7 @@
 import { useAuthStore } from "../store/authStore";
 import { useWatchlistStore } from "../store/watchlistStore";
 import { api } from "./api";
+import { handleHistoryReply, initHistory } from "./history";
 import { createPriceSocket } from "./priceSocket";
 import { rowStore } from "./rows";
 
@@ -24,11 +25,16 @@ const socket = createPriceSocket(url, {
     store().snapshotReceived();
   },
   onUpdate: (message) => rowStore.applyUpdate(message.quotes),
+  onHistory: handleHistoryReply,
   onServerError: (message) => store().setServerError(message.message),
   onInvalidMessage: () => store().countInvalidMessage(),
   onSessionEnded: () => useAuthStore.getState().sessionEnded(),
   onConnectFailed: () => void checkSessionStillValid(),
 });
+
+// The chart history needs to send requests; it gets the socket's send function
+// rather than the socket itself.
+initHistory((message) => socket.send(message));
 
 /**
  * A refused WebSocket looks the same to the browser whether the server is down

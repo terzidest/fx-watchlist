@@ -60,7 +60,35 @@ export interface ErrorMessage {
   message: string;
 }
 
-export type ServerMessage = SnapshotMessage | UpdateMessage | ErrorMessage;
+/** One point of the 60-second chart: a pair's midpoint at one moment. */
+export interface HistoryPoint {
+  ts: number; // epoch milliseconds
+  mid: number;
+}
+
+/**
+ * The reply to a HistoryRequest. It is an answer to a question, not part of
+ * the price stream, so it carries no `seq`.
+ */
+export interface HistoryMessage {
+  type: "history";
+  symbol: string;
+  points: HistoryPoint[]; // oldest first, at most one per second for the last 60 seconds
+}
+
+export type ServerMessage = SnapshotMessage | UpdateMessage | ErrorMessage | HistoryMessage;
+
+// ---------------------------------------------------------------------------
+// Messages (client -> server)
+// ---------------------------------------------------------------------------
+
+/** Asks for the recent midpoints of one pair. Sent when the details panel opens. */
+export interface HistoryRequest {
+  type: "history";
+  symbol: string;
+}
+
+export type ClientMessage = HistoryRequest;
 
 // ---------------------------------------------------------------------------
 // Authentication
@@ -126,6 +154,13 @@ export function isQuote(x: unknown): x is Quote {
   );
 }
 
+const MAX_HISTORY_POINTS = 600; // far above the 60 expected; only guards against absurd replies
+const MAX_SYMBOL_LENGTH = 20;
+
+export function isHistoryPoint(x: unknown): x is HistoryPoint {
+  return isObject(x) && Number.isFinite(x.ts) && Number.isFinite(x.mid) && (x.mid as number) > 0;
+}
+
 /**
  * Turns an already JSON-parsed value into a `ServerMessage`, or `null` if it
  * is not one. Never throws.
@@ -160,6 +195,29 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
       if (!isNonEmptyString(raw.code) || typeof raw.message !== "string")
         return null;
       return { type: "error", code: raw.code, message: raw.message };
+
+    case "history":
+      if (!isNonEmptyString(raw.symbol)) return null;
+      if (!Array.isArray(raw.points) || raw.points.length > MAX_HISTORY_POINTS) return null;
+      if (!raw.points.every(isHistoryPoint)) return null;
+      return { type: "history", symbol: raw.symbol, points: raw.points };
+
+    default:
+      return null;
+  }
+}
+
+/**
+ * The server's counterpart of parseServerMessage: checks what a client sent.
+ * The server trusts the browser no more than the browser trusts the server.
+ */
+export function parseClientMessage(raw: unknown): ClientMessage | null {
+  if (!isObject(raw)) return null;
+
+  switch (raw.type) {
+    case "history":
+      if (!isNonEmptyString(raw.symbol) || raw.symbol.length > MAX_SYMBOL_LENGTH) return null;
+      return { type: "history", symbol: raw.symbol };
 
     default:
       return null;

@@ -134,3 +134,20 @@
 
   - The demo account comes from DEMO_USER / DEMO_PASSWORD (with defaults). Credentials are
     compared in constant time, The client stores nothing about the login.
+
+  ## 8 — Pair details: history requested once over the socket, then extended locally
+  - Clicking a pair opens a side panel, not a dialog, so the table stays visible.
+
+  - The client asks for the pair's history with a `history` message on the existing
+    WebSocket; the server replies with its last 60 one-per-second midpoints. After that
+    the client adds one point a second from prices it already receives, so an open chart
+    costs no extra traffic.
+
+  - This is the only client-to-server message. The server validates it with
+    `parseClientMessage`; a bad request gets an `error` reply and the connection stays open.
+
+  - Only the open pair has history in the browser, trimmed to 60 seconds. Sampling stops
+    when the panel closes.
+
+  - The chart freezes and dims while prices are not current, and is refetched when they
+    are again, so it never joins points across a gap.

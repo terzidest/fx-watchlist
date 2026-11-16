@@ -144,6 +144,11 @@ export const rowStore = {
     }
   },
 
+  /** The current row of one pair, or undefined if the pair is not known. */
+  getRow(symbol: string): Row | undefined {
+    return latest.get(symbol);
+  },
+
   /** Forgets every price. Used when the feed stops (logout). */
   clear(): void {
     if (frame !== null) cancelAnimationFrame(frame);

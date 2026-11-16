@@ -6,7 +6,7 @@
  * is one engine for the whole server no matter how many clients are connected.
  */
 
-import { mid, type PairInfo, type Quote } from "@fx/shared";
+import { mid, type HistoryPoint, type PairInfo, type Quote } from "@fx/shared";
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -47,12 +47,6 @@ const CURRENCIES: ReadonlyArray<readonly [code: string, usdValue: number]> = [
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-/** One point of the 60-second chart. */
-export interface HistoryPoint {
-  ts: number;
-  mid: number;
-}
 
 export type TickListener = (changed: Quote[]) => void;
 

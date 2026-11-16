@@ -8,7 +8,9 @@
 import { useEffect } from "react";
 import { startFeed, stopFeed } from "../lib/feed";
 import { useAuthStore } from "../store/authStore";
+import { useWatchlistStore } from "../store/watchlistStore";
 import { Notices } from "./Notices";
+import { PairDetails } from "./PairDetails";
 import { StatusBar } from "./StatusBar";
 import { Toolbar } from "./Toolbar";
 import { WatchlistGrid } from "./WatchlistGrid";
@@ -17,6 +19,7 @@ export function Watchlist() {
   const username = useAuthStore((state) => state.username);
   const logout = useAuthStore((state) => state.logout);
   const logoutError = useAuthStore((state) => state.logoutError);
+  const selectedSymbol = useWatchlistStore((state) => state.selectedSymbol);
 
   // Open the connection when this screen appears and close it when it goes
   // away (logout, or the session ending). In development React runs this twice
@@ -55,8 +58,13 @@ export function Watchlist() {
         <Notices />
       </div>
 
-      <main className="min-h-0 flex-1 p-4 pt-3">
-        <WatchlistGrid />
+      <main className="flex min-h-0 flex-1 gap-4 p-4 pt-3">
+        {/* min-w-0 lets the table shrink to make room for the panel. */}
+        <div className="min-w-0 flex-1">
+          <WatchlistGrid />
+        </div>
+        {/* key: a different pair gets a fresh panel instead of reusing the old one's chart. */}
+        {selectedSymbol && <PairDetails key={selectedSymbol} symbol={selectedSymbol} />}
       </main>
     </div>
   );

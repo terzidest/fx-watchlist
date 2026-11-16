@@ -84,6 +84,34 @@ function FavouriteCell({ data }: CustomCellRendererProps<Row>) {
   );
 }
 
+/**
+ * The pair name, as a button that opens the details panel. A real button, so
+ * it can be reached and pressed from the keyboard. Like the star, it reads
+ * only its own pair's state, so selecting a pair re-renders two cells.
+ */
+function PairCell({ data }: CustomCellRendererProps<Row>) {
+  const symbol = data?.symbol ?? "";
+  const isSelected = useWatchlistStore((state) => state.selectedSymbol === symbol);
+  const selectPair = useWatchlistStore((state) => state.selectPair);
+
+  return (
+    <button
+      type="button"
+      // Clicking the open pair again closes its panel.
+      onClick={() => selectPair(isSelected ? null : symbol)}
+      aria-expanded={isSelected}
+      title={isSelected ? "Hide details" : "Show 60-second chart"}
+      className={`h-full w-full text-left font-medium hover:underline ${isSelected ? "text-sky-300" : ""}`}
+    >
+      {/* The marker shows which pair the panel belongs to without relying on colour. */}
+      <span aria-hidden className="inline-block w-4">
+        {isSelected ? "▸" : ""}
+      </span>
+      {symbol}
+    </button>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Columns
 // ---------------------------------------------------------------------------
@@ -117,7 +145,7 @@ const columnDefs: ColDef<Row>[] = [
     sortable: false,
     resizable: false,
   },
-  { field: "symbol", headerName: "Pair", cellClass: "font-medium", sort: "asc" },
+  { field: "symbol", headerName: "Pair", cellRenderer: PairCell, sort: "asc" },
   priceColumn("bid", "Bid", true),
   priceColumn("ask", "Ask", true),
   priceColumn("spread", "Spread", true),

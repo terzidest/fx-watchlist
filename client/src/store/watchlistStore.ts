@@ -4,6 +4,7 @@
  * Prices are deliberately not here: see lib/rows.ts.
  */
 
+import type { HistoryPoint } from "@fx/shared";
 import { create } from "zustand";
 import { loadFavourites, saveFavourites } from "../lib/favourites";
 import type { ConnectionStatus } from "../lib/priceSocket";
@@ -31,6 +32,10 @@ interface WatchlistState {
   favourites: ReadonlySet<string>;
   /** True if the browser refused to store the favourites. */
   favouritesNotSaved: boolean;
+  /** The pair whose details panel is open, or null. */
+  selectedSymbol: string | null;
+  /** Chart points of the selected pair, oldest first. Null while they are being fetched. */
+  history: HistoryPoint[] | null;
 
   // --- Actions ----------------------------------------------------------------
   setStatus(status: ConnectionStatus): void;
@@ -43,6 +48,9 @@ interface WatchlistState {
   setSearch(search: string): void;
   setFavouritesOnly(value: boolean): void;
   toggleFavourite(symbol: string): void;
+  /** Opens the details panel for a pair, or closes it with null. */
+  selectPair(symbol: string | null): void;
+  setHistory(points: HistoryPoint[]): void;
   /** Back to the starting state when the feed stops. Favourites are kept: they belong to the browser. */
   resetSession(): void;
 }
@@ -61,6 +69,8 @@ export const useWatchlistStore = create<WatchlistState>((set, get) => ({
   favouritesOnly: false,
   favourites: loadFavourites(),
   favouritesNotSaved: false,
+  selectedSymbol: null,
+  history: null,
 
   setStatus: (status) =>
     set((state) => {
@@ -98,6 +108,11 @@ export const useWatchlistStore = create<WatchlistState>((set, get) => ({
     set({ favourites, favouritesNotSaved: !saveFavourites(favourites) });
   },
 
+  // Selecting a pair always clears the previous pair's points, so the panel
+  // never shows one pair's chart under another pair's name.
+  selectPair: (selectedSymbol) => set({ selectedSymbol, history: null }),
+  setHistory: (history) => set({ history }),
+
   resetSession: () =>
     set({
       status: "connecting",
@@ -110,6 +125,8 @@ export const useWatchlistStore = create<WatchlistState>((set, get) => ({
       pausedAt: null,
       search: "",
       favouritesOnly: false,
+      selectedSymbol: null,
+      history: null,
     }),
 }));
 

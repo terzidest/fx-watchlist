@@ -10,7 +10,9 @@
 import {
   CLOSE_SESSION_ENDED,
   parseServerMessage,
+  type ClientMessage,
   type ErrorMessage,
+  type HistoryMessage,
   type SnapshotMessage,
   type UpdateMessage,
 } from "@fx/shared";
@@ -38,6 +40,8 @@ export interface PriceSocketHandlers {
   onStatus(status: ConnectionStatus): void;
   onSnapshot(message: SnapshotMessage): void;
   onUpdate(message: UpdateMessage): void;
+  /** The reply to a history request. */
+  onHistory(message: HistoryMessage): void;
   /** The server reported a problem on its side. */
   onServerError(message: ErrorMessage): void;
   /** A message failed validation and was thrown away. */
@@ -57,6 +61,8 @@ export interface PriceSocket {
   disconnect(): void;
   /** Skips the current wait and tries again immediately. */
   retryNow(): void;
+  /** Sends a request to the server. Returns false if there is no live connection to send it on. */
+  send(message: ClientMessage): boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -183,6 +189,10 @@ export function createPriceSocket(url: string, handlers: PriceSocketHandlers): P
         handlers.onUpdate(message);
         return;
 
+      case "history":
+        handlers.onHistory(message);
+        return;
+
       case "error":
         console.error(`[socket] server error ${message.code}: ${message.message}`);
         handlers.onServerError(message);
@@ -220,6 +230,14 @@ export function createPriceSocket(url: string, handlers: PriceSocketHandlers): P
       if (!wanted || socket) return; // nothing to do if already connected or connecting
       clearTimers();
       open();
+    },
+
+    send(message) {
+      // Only once the snapshot has arrived: before that the connection is not
+      // established as far as the application is concerned.
+      if (!socket || socket.readyState !== WebSocket.OPEN || lastSeq < 0) return false;
+      socket.send(JSON.stringify(message));
+      return true;
     },
   };
 }
