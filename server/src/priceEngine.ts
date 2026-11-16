@@ -1,29 +1,22 @@
-/**
- * Fictional price generator.
- *
- * Owns the 100 pairs, moves their prices on a timer and tells its listeners
- * which quotes changed. It knows nothing about Express or WebSockets, so there
- * is one engine for the whole server no matter how many clients are connected.
- */
+/** Generates prices and chart history for all connected clients. */
 
-import { mid, type HistoryPoint, type PairInfo, type Quote } from "@fx/shared";
-
-// ---------------------------------------------------------------------------
-// Settings
-// ---------------------------------------------------------------------------
+import {
+  HISTORY_SECONDS,
+  type HistoryPoint,
+  type PairInfo,
+  type Quote,
+} from "@fx/shared";
 
 const PAIR_COUNT = 100;
-const TICK_MS = 100; // the engine wakes up 10 times a second
-const CHANGE_PROBABILITY = 0.3; // chance that a pair moves on a tick: ~30 pairs per tick, ~3 updates/sec per pair
-const MAX_STEP_TICKS = 3; // biggest move in one update, in units of the last decimal
-const MAX_DRIFT = 0.2; // a price stays within 20% of where it started
-const HISTORY_SECONDS = 60; // one midpoint sample per second, so 60 points per pair
+const TICK_MS = 100;
+const CHANGE_PROBABILITY = 0.3; // per pair per tick: about 3 updates a second
+const MAX_STEP_TICKS = 3; // biggest move in one update, in last-decimal units
+const MAX_HALF_SPREAD_TICKS = 15;
+const MAX_DRIFT = 0.2; // starts correcting after a 20% drift
 
 /**
- * Currencies with a rough value in USD, used only to make starting prices look
- * plausible (EUR/USD starts near 1.08, USD/JPY near 150). The order matters: a
- * pair is always written with the earlier currency first, which is the market
- * convention (EUR/USD, never USD/EUR).
+ * Rough USD values make starting prices plausible. Array order determines
+ * which currency comes first in each pair's symbol.
  */
 const CURRENCIES: ReadonlyArray<readonly [code: string, usdValue: number]> = [
   ["EUR", 1.08],
@@ -44,40 +37,22 @@ const CURRENCIES: ReadonlyArray<readonly [code: string, usdValue: number]> = [
   ["JPY", 0.0066],
 ];
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 export type TickListener = (changed: Quote[]) => void;
 
-/**
- * Internal state of one pair.
- *
- * Prices are kept as whole numbers of "ticks" (1 tick = the last decimal
- * place, so 0.00001 for EUR/USD and 0.001 for USD/JPY). Adding and subtracting
- * integers is exact; doing the same with 1.08012 + 0.00001 slowly collects
- * floating-point error. The conversion to a decimal price happens once, in
- * `toQuote`.
- */
+/** Prices use integer ticks to avoid drift from repeated decimal additions. */
 interface PairState {
   info: PairInfo;
   scale: number; // ticks per 1.0 of price: 10 ** decimals
   midTicks: number;
-  halfSpreadTicks: number; // bid = mid - half, ask = mid + half, so ask >= bid always holds
-  startTicks: number; // where the price began, used to keep it from wandering off
+  halfSpreadTicks: number; // bid = mid - half, ask = mid + half, so ask >= bid
+  startTicks: number; // the reference for MAX_DRIFT
   ts: number;
   history: HistoryPoint[];
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/** Whole number between min and max, both included. */
 const randomInt = (min: number, max: number): number =>
   min + Math.floor(Math.random() * (max - min + 1));
 
-/** Fisher-Yates shuffle, returns a new array. */
 function shuffle<T>(items: readonly T[]): T[] {
   const out = [...items];
   for (let i = out.length - 1; i > 0; i--) {
@@ -96,12 +71,10 @@ function createPairs(now: number): PairState[] {
       const [base, baseUsd] = CURRENCIES[i]!;
       const [quote, quoteUsd] = CURRENCIES[j]!;
 
-      // JPY pairs are quoted to 3 decimals, everything else to 5.
       const decimals = quote === "JPY" ? 3 : 5;
       const scale = 10 ** decimals;
 
-      // Starting price: how many units of `quote` one unit of `base` buys,
-      // nudged by up to 0.5% so every server start looks a little different.
+      // Nudged by up to 0.5% so each server start looks a little different.
       const price = (baseUsd / quoteUsd) * (1 + (Math.random() - 0.5) * 0.01);
       const midTicks = Math.round(price * scale);
 
@@ -122,7 +95,7 @@ function createPairs(now: number): PairState[] {
     .sort((a, b) => a.info.symbol.localeCompare(b.info.symbol));
 }
 
-/** The only place a pair's internal ticks become the decimal prices sent to clients. */
+/** The only place ticks become the decimal prices sent to clients. */
 function toQuote(pair: PairState): Quote {
   return {
     symbol: pair.info.symbol,
@@ -131,10 +104,6 @@ function toQuote(pair: PairState): Quote {
     ts: pair.ts,
   };
 }
-
-// ---------------------------------------------------------------------------
-// Engine
-// ---------------------------------------------------------------------------
 
 export class PriceEngine {
   private readonly pairs: PairState[];
@@ -149,33 +118,25 @@ export class PriceEngine {
     this.recordHistory(); // so a chart opened in the first second is not empty
   }
 
-  /** Static pair data for the snapshot message. */
   getPairs(): PairInfo[] {
     return this.pairs.map((p) => p.info);
   }
 
-  /** Current quote of every pair, for the snapshot message. */
   getSnapshot(): Quote[] {
     return this.pairs.map(toQuote);
   }
 
-  /** Last 60 seconds of midpoints for one pair, or null if the symbol is unknown. */
   getHistory(symbol: string): HistoryPoint[] | null {
     const pair = this.bySymbol.get(symbol);
-    return pair ? [...pair.history] : null; // a copy, so callers cannot change engine state
+    return pair ? [...pair.history] : null; // a copy: callers cannot change it
   }
 
-  /** How many listeners are subscribed right now. Reported by /api/health. */
+  /** Reported by /api/health. */
   get listenerCount(): number {
     return this.listeners.size;
   }
 
-  /**
-   * Registers a listener that is called after every tick with the quotes that
-   * changed. Returns a function that removes the listener; whoever subscribes
-   * is responsible for calling it (the WebSocket layer does so when a client
-   * disconnects).
-   */
+  /** Returns a function that removes the listener. */
   subscribe(listener: TickListener): () => void {
     this.listeners.add(listener);
     return () => {
@@ -184,7 +145,7 @@ export class PriceEngine {
   }
 
   start(): void {
-    if (this.tickTimer) return; // already running; never create a second timer
+    if (this.tickTimer) return;
     this.tickTimer = setInterval(() => this.tick(), TICK_MS);
     this.historyTimer = setInterval(() => this.recordHistory(), 1000);
   }
@@ -196,7 +157,6 @@ export class PriceEngine {
     this.historyTimer = null;
   }
 
-  /** Moves a random subset of pairs and notifies listeners once with all the changes. */
   private tick(): void {
     const now = Date.now();
     const changed: Quote[] = [];
@@ -210,8 +170,7 @@ export class PriceEngine {
     if (changed.length === 0) return;
 
     for (const listener of this.listeners) {
-      // One failing listener (one broken client) must not stop the others
-      // from getting their update, and must not kill the timer.
+      // One failing listener must not stop the others or kill the timer.
       try {
         listener(changed);
       } catch (err) {
@@ -220,39 +179,30 @@ export class PriceEngine {
     }
   }
 
-  /** A random walk: the price moves 1 to 3 ticks up or down from where it was. */
   private movePair(pair: PairState, now: number): void {
     let step = randomInt(1, MAX_STEP_TICKS) * (Math.random() < 0.5 ? -1 : 1);
 
-    // Without a limit a random walk can drift anywhere over a long day, even
-    // below zero. If the price has left the allowed band, push it back in.
+    // Once outside the allowed band, each step moves back toward the start.
     const drift = (pair.midTicks - pair.startTicks) / pair.startTicks;
     if (drift > MAX_DRIFT) step = -Math.abs(step);
     if (drift < -MAX_DRIFT) step = Math.abs(step);
 
     pair.midTicks += step;
 
-    // Now and then the spread widens or narrows by one tick, never below 1,
-    // so bid and ask do not always move in lockstep.
+    // Vary the spread so bid and ask do not always move together.
     if (Math.random() < 0.1) {
-      pair.halfSpreadTicks = Math.max(
-        1,
-        pair.halfSpreadTicks + (Math.random() < 0.5 ? -1 : 1),
-      );
+      const next = pair.halfSpreadTicks + (Math.random() < 0.5 ? -1 : 1);
+      pair.halfSpreadTicks = Math.min(MAX_HALF_SPREAD_TICKS, Math.max(1, next));
     }
 
     pair.ts = now;
   }
 
-  /**
-   * Adds one midpoint per pair and drops the oldest once there are 60.
-   * Sampling once a second (not on every update) is what keeps history
-   * bounded: 100 pairs x 60 points, however long the server runs.
-   */
+  /** One sample per second, capped at HISTORY_SECONDS per pair. */
   private recordHistory(): void {
     const now = Date.now();
     for (const pair of this.pairs) {
-      pair.history.push({ ts: now, mid: mid(toQuote(pair)) });
+      pair.history.push({ ts: now, mid: pair.midTicks / pair.scale });
       if (pair.history.length > HISTORY_SECONDS) pair.history.shift();
     }
   }

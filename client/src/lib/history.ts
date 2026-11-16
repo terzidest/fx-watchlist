@@ -8,11 +8,16 @@
  * after the first reply, and nothing runs here while no panel is open.
  */
 
-import { type ClientMessage, type HistoryMessage, type HistoryPoint } from "@fx/shared";
+import {
+  HISTORY_SECONDS,
+  type ClientMessage,
+  type HistoryMessage,
+  type HistoryPoint,
+} from "@fx/shared";
 import { useWatchlistStore } from "../store/watchlistStore";
 import { rowStore } from "./rows";
 
-const WINDOW_MS = 60_000; // how much history the chart shows
+const WINDOW_MS = HISTORY_SECONDS * 1000; // how much history the chart shows
 const SAMPLE_MS = 1000; // one new point a second, the same rate the server records at
 
 type Send = (message: ClientMessage) => boolean;
