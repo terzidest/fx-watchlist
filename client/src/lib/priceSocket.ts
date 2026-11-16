@@ -7,7 +7,13 @@
  * what a table or a store is.
  */
 
-import { parseServerMessage, type ErrorMessage, type SnapshotMessage, type UpdateMessage } from "@fx/shared";
+import {
+  CLOSE_SESSION_ENDED,
+  parseServerMessage,
+  type ErrorMessage,
+  type SnapshotMessage,
+  type UpdateMessage,
+} from "@fx/shared";
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -36,6 +42,14 @@ export interface PriceSocketHandlers {
   onServerError(message: ErrorMessage): void;
   /** A message failed validation and was thrown away. */
   onInvalidMessage(): void;
+  /** The server closed the connection because the session is no longer valid. Nothing is retried. */
+  onSessionEnded(): void;
+  /**
+   * A connection attempt ended before any snapshot arrived. The browser does
+   * not say why (a refused login looks the same as a dead server), so the
+   * owner of the socket can use this moment to find out.
+   */
+  onConnectFailed(): void;
 }
 
 export interface PriceSocket {
@@ -94,7 +108,18 @@ export function createPriceSocket(url: string, handlers: PriceSocketHandlers): P
       if (ws !== socket) return;
       console.warn(`[socket] closed (code ${event.code}${event.reason ? `, ${event.reason}` : ""})`);
       socket = null;
+
+      if (event.code === CLOSE_SESSION_ENDED) {
+        // Not a network problem: retrying would only be refused again.
+        wanted = false;
+        clearTimers();
+        handlers.onSessionEnded();
+        return;
+      }
+
+      const hadSnapshot = lastSeq >= 0;
       scheduleRetry();
+      if (!hadSnapshot) handlers.onConnectFailed();
     };
 
     // The browser gives no detail in an error event, and a close event always

@@ -46,11 +46,6 @@
 
 - Chart history is sampled once per second and capped at 60 points per pair.
 
-- Pairs are grouped into three activity tiers (major ~5 updates/s, minor ~3/s, exotic
-  ~2/s) with tighter spreads on busier pairs, so well-known pairs are visibly busier
-  while every pair still updates multiple times a second. All major and minor pairs
-  are always included; the rest are a random pick of exotics.
-
 ## 4 — WebSocket layer: snapshot then updates, per-connection seq, cut slow or dead clients
 
 - Each connection gets a full snapshot (seq 0), then one batched update per engine tick.
@@ -117,3 +112,25 @@
 
   - A "Demo controls" menu, visually separate from the product UI, lets a reviewer trigger
     a dropped connection, timed outages and a server error.
+
+  ## 7 — Authentication: server-side sessions in an HttpOnly cookie
+  - Login creates a random session id stored in server memory and sent as a cookie
+    (HttpOnly, SameSite=Strict, Secure in production, 8 h). No JWT: a cookie is sent on
+    the WebSocket upgrade automatically, cannot be read by scripts, and is revoked by
+    deleting the server entry.
+
+  - The WebSocket upgrade is refused with 401 without a valid session. Snapshot and
+    updates both travel on that socket, so this protects all price data. The debug
+    endpoints require a session too.
+
+  - The upgrade also checks the Origin header against the host, because browsers send
+    cookies on cross-site WebSocket requests and the same-origin policy does not apply.
+
+  - The heartbeat rechecks the session, and logout closes the session's sockets, with
+    close code 4401. The client treats 4401 as "sign in again", not as a network error.
+
+  - A browser cannot see why an upgrade was refused, so after a failed attempt the client
+    asks GET /api/session; a 401 sends the user to the login screen instead of retrying.
+
+  - The demo account comes from DEMO_USER / DEMO_PASSWORD (with defaults). Credentials are
+    compared in constant time, The client stores nothing about the login.

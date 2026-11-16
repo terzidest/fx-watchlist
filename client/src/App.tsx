@@ -1,34 +1,30 @@
 import { useEffect } from "react";
-import { Notices } from "./components/Notices";
-import { StatusBar } from "./components/StatusBar";
-import { Toolbar } from "./components/Toolbar";
-import { WatchlistGrid } from "./components/WatchlistGrid";
-import { startFeed, stopFeed } from "./lib/feed";
+import { LoginScreen } from "./components/LoginScreen";
+import { Watchlist } from "./components/Watchlist";
+import { useAuthStore } from "./store/authStore";
 
+/** Decides which screen to show: checking, login, or the watchlist. */
 export function App() {
-  // Open the connection when the app appears and close it when it goes away.
-  // In development React runs this twice (StrictMode); the socket's own guard
-  // is what keeps that from creating two connections.
+  const status = useAuthStore((state) => state.status);
+  const checkSession = useAuthStore((state) => state.checkSession);
+
+  // On page load, ask the server whether a session already exists, so a
+  // refresh keeps the user signed in. The cookie cannot be read from here.
   useEffect(() => {
-    startFeed();
-    return stopFeed;
-  }, []);
+    void checkSession();
+  }, [checkSession]);
 
-  return (
-    <div className="flex h-screen flex-col bg-slate-950 text-slate-100">
-      <header className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-        <h1 className="text-base font-semibold">FX Watchlist</h1>
-        <StatusBar />
-      </header>
-
-      <div className="flex flex-col gap-3 px-4 pt-3">
-        <Toolbar />
-        <Notices />
+  if (status === "checking") {
+    return (
+      <div role="status" className="flex h-screen items-center justify-center gap-3 bg-slate-950 text-sm text-slate-300">
+        <span
+          aria-hidden
+          className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
+        />
+        Checking your session…
       </div>
+    );
+  }
 
-      <main className="min-h-0 flex-1 p-4 pt-3">
-        <WatchlistGrid />
-      </main>
-    </div>
-  );
+  return status === "signedIn" ? <Watchlist /> : <LoginScreen />;
 }

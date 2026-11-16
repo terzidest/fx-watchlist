@@ -14,6 +14,7 @@ import { mid, type PairInfo, type Quote } from "@fx/shared";
 
 const PAIR_COUNT = 100;
 const TICK_MS = 100; // the engine wakes up 10 times a second
+const CHANGE_PROBABILITY = 0.3; // chance that a pair moves on a tick: ~30 pairs per tick, ~3 updates/sec per pair
 const MAX_STEP_TICKS = 3; // biggest move in one update, in units of the last decimal
 const MAX_DRIFT = 0.2; // a price stays within 20% of where it started
 const HISTORY_SECONDS = 60; // one midpoint sample per second, so 60 points per pair
@@ -43,32 +44,6 @@ const CURRENCIES: ReadonlyArray<readonly [code: string, usdValue: number]> = [
   ["JPY", 0.0066],
 ];
 
-/** The eight most traded currencies. A pair's tier depends on whether both sides are in this set. */
-const MAJOR_CURRENCIES = new Set(["USD", "EUR", "GBP", "JPY", "CHF", "AUD", "CAD", "NZD"]);
-
-/**
- * How busy a pair is. In a real market EUR/USD changes more often than
- * something like ZAR/MXN, and busy pairs have tighter spreads. Every tier
- * still updates several times a second; the tiers only make the well-known
- * pairs visibly busier than the rest.
- *
- * `changeProbability` is the chance that the pair moves on one 100 ms tick.
- * `halfSpread` is the range, in ticks, its starting half-spread is drawn from.
- */
-type Tier = "major" | "minor" | "exotic";
-
-const TIERS: Record<Tier, { changeProbability: number; halfSpread: readonly [number, number] }> = {
-  major: { changeProbability: 0.5, halfSpread: [1, 3] }, // ~5 updates a second
-  minor: { changeProbability: 0.3, halfSpread: [3, 8] }, // ~3 updates a second
-  exotic: { changeProbability: 0.2, halfSpread: [8, 25] }, // ~2 updates a second
-};
-
-function tierOf(base: string, quote: string): Tier {
-  const bothMajor = MAJOR_CURRENCIES.has(base) && MAJOR_CURRENCIES.has(quote);
-  if (!bothMajor) return "exotic"; // e.g. USD/MXN, NOK/SEK
-  return base === "USD" || quote === "USD" ? "major" : "minor"; // EUR/USD vs EUR/GBP
-}
-
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -92,7 +67,6 @@ export type TickListener = (changed: Quote[]) => void;
  */
 interface PairState {
   info: PairInfo;
-  changeProbability: number; // chance of moving on a tick, from the pair's tier
   scale: number; // ticks per 1.0 of price: 10 ** decimals
   midTicks: number;
   halfSpreadTicks: number; // bid = mid - half, ask = mid + half, so ask >= bid always holds
@@ -119,11 +93,7 @@ function shuffle<T>(items: readonly T[]): T[] {
   return out;
 }
 
-/**
- * Builds every possible pair (16 currencies give 120) and keeps 100: all 28
- * major and minor pairs, so the well-known ones are always present, plus a
- * random 72 of the 92 exotic pairs.
- */
+/** Builds every possible pair (16 currencies give 120), then keeps a random 100. */
 function createPairs(now: number): PairState[] {
   const all: PairState[] = [];
 
@@ -141,14 +111,11 @@ function createPairs(now: number): PairState[] {
       const price = (baseUsd / quoteUsd) * (1 + (Math.random() - 0.5) * 0.01);
       const midTicks = Math.round(price * scale);
 
-      const tier = TIERS[tierOf(base, quote)];
-
       all.push({
         info: { symbol: `${base}/${quote}`, decimals },
-        changeProbability: tier.changeProbability,
         scale,
         midTicks,
-        halfSpreadTicks: randomInt(tier.halfSpread[0], tier.halfSpread[1]),
+        halfSpreadTicks: randomInt(2, 12),
         startTicks: midTicks,
         ts: now,
         history: [],
@@ -156,11 +123,7 @@ function createPairs(now: number): PairState[] {
     }
   }
 
-  const exoticProbability = TIERS.exotic.changeProbability;
-  const wellKnown = all.filter((p) => p.changeProbability !== exoticProbability);
-  const exotic = all.filter((p) => p.changeProbability === exoticProbability);
-
-  return [...wellKnown, ...shuffle(exotic)]
+  return shuffle(all)
     .slice(0, PAIR_COUNT)
     .sort((a, b) => a.info.symbol.localeCompare(b.info.symbol));
 }
@@ -239,17 +202,13 @@ export class PriceEngine {
     this.historyTimer = null;
   }
 
-  /**
-   * Moves a random subset of pairs and notifies listeners once with all the
-   * changes. Each pair has its own chance of moving, so busy pairs are in
-   * almost every batch and quiet ones only now and then.
-   */
+  /** Moves a random subset of pairs and notifies listeners once with all the changes. */
   private tick(): void {
     const now = Date.now();
     const changed: Quote[] = [];
 
     for (const pair of this.pairs) {
-      if (Math.random() > pair.changeProbability) continue;
+      if (Math.random() > CHANGE_PROBABILITY) continue;
       this.movePair(pair, now);
       changed.push(toQuote(pair));
     }

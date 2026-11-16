@@ -63,6 +63,29 @@ export interface ErrorMessage {
 export type ServerMessage = SnapshotMessage | UpdateMessage | ErrorMessage;
 
 // ---------------------------------------------------------------------------
+// Authentication
+// ---------------------------------------------------------------------------
+
+/**
+ * WebSocket close code the server uses when it ends a connection because the
+ * session is no longer valid (logged out or expired). Codes 4000-4999 are
+ * reserved for applications; 4401 echoes HTTP 401. The client treats it as
+ * "go back to the login screen", not as a network problem to retry.
+ */
+export const CLOSE_SESSION_ENDED = 4401;
+
+/** Body of a successful POST /api/login and GET /api/session. */
+export interface SessionResponse {
+  username: string;
+}
+
+/** Body of every HTTP error the server returns. */
+export interface ApiError {
+  error: string; // stable, for code: "INVALID_CREDENTIALS", "UNAUTHENTICATED", ...
+  message: string; // for people
+}
+
+// ---------------------------------------------------------------------------
 // Runtime validation
 // ---------------------------------------------------------------------------
 // TypeScript types vanish at runtime, and data from a socket arrives as a string and

@@ -43,6 +43,8 @@ interface WatchlistState {
   setSearch(search: string): void;
   setFavouritesOnly(value: boolean): void;
   toggleFavourite(symbol: string): void;
+  /** Back to the starting state when the feed stops. Favourites are kept: they belong to the browser. */
+  resetSession(): void;
 }
 
 export const useWatchlistStore = create<WatchlistState>((set, get) => ({
@@ -95,6 +97,20 @@ export const useWatchlistStore = create<WatchlistState>((set, get) => ({
     if (!favourites.delete(symbol)) favourites.add(symbol);
     set({ favourites, favouritesNotSaved: !saveFavourites(favourites) });
   },
+
+  resetSession: () =>
+    set({
+      status: "connecting",
+      hasData: false,
+      staleSince: null,
+      recovered: false,
+      serverError: null,
+      invalidMessages: 0,
+      paused: false,
+      pausedAt: null,
+      search: "",
+      favouritesOnly: false,
+    }),
 }));
 
 // ---------------------------------------------------------------------------

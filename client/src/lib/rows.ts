@@ -144,6 +144,18 @@ export const rowStore = {
     }
   },
 
+  /** Forgets every price. Used when the feed stops (logout). */
+  clear(): void {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    pairs.clear();
+    latest.clear();
+    pending.clear();
+    paused = false;
+    resetWhilePaused = false;
+    sink?.reset([]);
+  },
+
   /**
    * Connects the grid. It immediately receives the rows that already exist,
    * so it does not matter whether the grid or the snapshot arrives first.

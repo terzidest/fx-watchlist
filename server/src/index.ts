@@ -4,8 +4,10 @@
 
 import { createServer } from "node:http";
 import express, { type ErrorRequestHandler } from "express";
+import { createAuth } from "./authRoutes";
 import { createDebugRoutes } from "./debugRoutes";
 import { PriceEngine } from "./priceEngine";
+import { SessionStore } from "./sessions";
 import { attachWsServer } from "./wsServer";
 
 const PORT = Number(process.env.PORT ?? 4000);
@@ -18,7 +20,9 @@ app.use(express.json());
 // WebSocket layer needs it to receive "upgrade" requests.
 const server = createServer(app);
 const engine = new PriceEngine();
-const ws = attachWsServer(server, engine);
+const sessions = new SessionStore();
+const ws = attachWsServer(server, engine, sessions);
+const auth = createAuth(sessions, ws);
 
 // ---------------------------------------------------------------------------
 // Routes
@@ -28,7 +32,10 @@ app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", clients: ws.clientCount, engineListeners: engine.listenerCount });
 });
 
-app.use("/api/debug", createDebugRoutes(ws));
+app.use("/api", auth.router); // login, logout, session
+
+// The debug endpoints can disconnect every user, so they need a session too.
+app.use("/api/debug", auth.requireSession, createDebugRoutes(ws));
 
 // Anything not matched above. JSON, so the client never has to parse an HTML error page.
 app.use((req, res) => {
@@ -82,6 +89,7 @@ function shutdown(signal: string): void {
   console.log(`[server] ${signal} received, shutting down`);
 
   engine.stop(); // no more ticks
+  sessions.stop(); // no more expiry sweeps
   ws.close(); // tell every client the server is going away
   server.close(() => {
     console.log("[server] closed cleanly");

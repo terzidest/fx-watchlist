@@ -7,9 +7,10 @@
 
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
-import type { ErrorMessage, Quote, SnapshotMessage } from "@fx/shared";
+import { CLOSE_SESSION_ENDED, type ErrorMessage, type Quote, type SnapshotMessage } from "@fx/shared";
 import { WebSocket, WebSocketServer } from "ws";
 import type { PriceEngine } from "./priceEngine";
+import type { Session, SessionStore } from "./sessions";
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -30,6 +31,7 @@ const CLOSE_INTERNAL_ERROR = 1011;
 
 /** What the server remembers about one connected client. */
 interface ClientState {
+  sessionId: string; // the login session this connection belongs to
   seq: number; // last sequence number sent on this connection
   isAlive: boolean; // set to false at each ping, back to true when the pong arrives
   unsubscribe: () => void; // removes this client's listener from the engine
@@ -40,6 +42,8 @@ export interface WsLayer {
   readonly clientCount: number;
   /** Cuts every connection and, for `refuseForMs`, turns away new ones. Used to simulate an outage. */
   dropConnections(refuseForMs: number): number;
+  /** Closes the connections that belong to one session. Called on logout. */
+  closeSession(sessionId: string): void;
   /** Makes every client go through the "unexpected server error" path. Used to demonstrate that state. */
   simulateServerError(): number;
   /** Closes everything for shutdown. */
@@ -50,7 +54,7 @@ export interface WsLayer {
 // Setup
 // ---------------------------------------------------------------------------
 
-export function attachWsServer(server: Server, engine: PriceEngine): WsLayer {
+export function attachWsServer(server: Server, engine: PriceEngine, sessions: SessionStore): WsLayer {
   // `noServer` means we handle the HTTP "upgrade" request ourselves (below),
   // which is where a connection can be refused before it becomes a WebSocket.
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_INCOMING_BYTES });
@@ -122,8 +126,9 @@ export function attachWsServer(server: Server, engine: PriceEngine): WsLayer {
   };
 
   // --- A new connection ------------------------------------------------------
-  wss.on("connection", (ws) => {
+  wss.on("connection", (ws: WebSocket, _req: IncomingMessage, session: Session) => {
     const state: ClientState = {
+      sessionId: session.id,
       seq: 0,
       isAlive: true,
       unsubscribe: () => {},
@@ -165,9 +170,23 @@ export function attachWsServer(server: Server, engine: PriceEngine): WsLayer {
 
     if (path !== WS_PATH) return rejectUpgrade(socket, 404, "Not Found");
     if (Date.now() < refuseUntil) return rejectUpgrade(socket, 503, "Service Unavailable");
-    // (The login step adds the session check here, answering 401.)
 
-    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+    // Browsers attach cookies to a WebSocket request from any website, and the
+    // same-origin policy does not apply to WebSockets. Without this check a
+    // page on another site could open a socket here using the visitor's
+    // session. A request with no Origin header is not from a browser page, and
+    // still needs a valid session below.
+    if (!isSameOrigin(req)) {
+      console.warn(`[ws] upgrade refused: origin ${req.headers.origin} does not match host ${req.headers.host}`);
+      return rejectUpgrade(socket, 403, "Forbidden");
+    }
+
+    // No valid session, no socket. The snapshot and the live updates both
+    // travel on this connection, so this one check protects all price data.
+    const session = sessions.fromCookieHeader(req.headers.cookie);
+    if (!session) return rejectUpgrade(socket, 401, "Unauthorized");
+
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req, session));
   };
   server.on("upgrade", onUpgrade);
 
@@ -175,8 +194,16 @@ export function attachWsServer(server: Server, engine: PriceEngine): WsLayer {
   // A client whose network vanished never says goodbye, so its socket would
   // stay "open" forever. Each round, any client that did not answer the
   // previous ping is terminated; everyone else is pinged again.
+  //
+  // The same round checks that each client's session still exists. The upgrade
+  // check only runs once, when the connection is made; without this, a session
+  // that expires would keep receiving prices for as long as the tab stays open.
   const heartbeat = setInterval(() => {
     for (const [ws, state] of clients) {
+      if (!sessions.get(state.sessionId)) {
+        ws.close(CLOSE_SESSION_ENDED, "session ended");
+        continue;
+      }
       if (!state.isAlive) {
         console.warn("[ws] client did not answer the heartbeat, disconnecting");
         ws.terminate();
@@ -202,6 +229,12 @@ export function attachWsServer(server: Server, engine: PriceEngine): WsLayer {
       return dropped;
     },
 
+    closeSession(sessionId) {
+      for (const [ws, state] of clients) {
+        if (state.sessionId === sessionId) ws.close(CLOSE_SESSION_ENDED, "session ended");
+      }
+    },
+
     simulateServerError() {
       const affected = clients.size;
       for (const ws of [...clients.keys()]) failClient(ws, new Error("Simulated server error (debug endpoint)"));
@@ -218,6 +251,17 @@ export function attachWsServer(server: Server, engine: PriceEngine): WsLayer {
       wss.close();
     },
   };
+}
+
+/** True if the page that opened the socket was served from this same host, or if no page did. */
+function isSameOrigin(req: IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false; // an Origin header that is not a URL
+  }
 }
 
 /** Answers an upgrade request with a plain HTTP error and closes the socket. */
