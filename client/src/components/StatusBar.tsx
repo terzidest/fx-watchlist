@@ -1,9 +1,4 @@
-/**
- * The connection indicator in the header.
- *
- * Every state has its own icon and its own words, so it can be told apart
- * without relying on colour.
- */
+/* Displays the connection state in the watchlist header. */
 
 import { useEffect, type ReactNode } from "react";
 import { selectDisplayState, useWatchlistStore, type DisplayState } from "../store/watchlistStore";
@@ -13,12 +8,21 @@ const RECOVERED_VISIBLE_MS = 4000;
 const Spinner = () => (
   <span
     aria-hidden
-    className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
+    className={
+      "inline-block h-3 w-3 animate-spin rounded-full border-2 border-current " +
+      "border-t-transparent motion-reduce:animate-none"
+    }
   />
 );
 
 const LiveDot = () => (
-  <span aria-hidden className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-current motion-reduce:animate-none" />
+  <span
+    aria-hidden
+    className={
+      "inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-current " +
+      "motion-reduce:animate-none"
+    }
+  />
 );
 
 const Glyph = ({ children }: { children: string }) => (
@@ -41,8 +45,7 @@ export function StatusBar() {
   const recovered = useWatchlistStore((state) => state.recovered);
   const dismissRecovered = useWatchlistStore((state) => state.dismissRecovered);
 
-  // "Connection restored" is news for a few seconds, then it is simply "Live".
-  // The cleanup cancels the timer if the state changes or the component goes away first.
+  // Clear the recovery message after four seconds.
   useEffect(() => {
     if (!recovered) return;
     const timer = setTimeout(dismissRecovered, RECOVERED_VISIBLE_MS);
@@ -52,10 +55,8 @@ export function StatusBar() {
   const { icon, label, className } = STATES[display];
 
   return (
-    // role="status" makes screen readers announce the change without interrupting.
     <div
       role="status"
-      aria-live="polite"
       className={`flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium ${className}`}
     >
       {icon}

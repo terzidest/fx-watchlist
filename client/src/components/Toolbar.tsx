@@ -1,6 +1,4 @@
-/**
- * Controls above the table: search, favourites filter and pause.
- */
+/* Search, favourites, pause, and demo controls for the watchlist. */
 
 import { Toggle } from "radix-ui";
 import { useWatchlistStore } from "../store/watchlistStore";
@@ -10,7 +8,6 @@ const controlClass =
   "rounded border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100 hover:border-slate-500 " +
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400";
 
-// A pressed toggle is filled and also changes its symbol and wording, so it is not told apart by colour alone.
 const pressedClass = "data-[state=on]:border-sky-500 data-[state=on]:bg-sky-950 data-[state=on]:text-sky-100";
 
 export function Toolbar() {
@@ -46,7 +43,7 @@ export function Toolbar() {
         )}
       </div>
 
-      {/* Radix Toggle sets aria-pressed for screen readers and data-state for styling. */}
+      {/* Radix provides aria-pressed and data-state for both toggles. */}
       <Toggle.Root
         pressed={favouritesOnly}
         onPressedChange={setFavouritesOnly}

@@ -1,7 +1,4 @@
-/**
- * Reviewer controls. Not a product feature: they call the server's debug
- * endpoints to cause the failures the interface has to handle.
- */
+/* Triggers connection outages and server errors through the debug API. */
 
 import { DropdownMenu } from "radix-ui";
 import { useState } from "react";
@@ -20,7 +17,6 @@ const ACTIONS: DemoAction[] = [
 ];
 
 export function DemoMenu() {
-  // A failed demo request is shown next to the button instead of being swallowed.
   const [error, setError] = useState<string | null>(null);
 
   const run = async (action: DemoAction): Promise<void> => {
@@ -38,13 +34,19 @@ export function DemoMenu() {
     <div className="flex items-center gap-3">
       {error && (
         <span role="alert" className="text-xs text-rose-300">
-          ⚠ {error}
+          <span aria-hidden>⚠ </span>
+          {error}
         </span>
       )}
 
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger className="rounded border border-dashed border-slate-600 px-3 py-1.5 text-sm text-slate-300 hover:border-slate-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400">
-          Demo controls ▾
+        <DropdownMenu.Trigger
+          className={
+            "rounded border border-dashed border-slate-600 px-3 py-1.5 text-sm text-slate-300 hover:border-slate-400 " +
+            "focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
+          }
+        >
+          Demo controls <span aria-hidden>▾</span>
         </DropdownMenu.Trigger>
 
         <DropdownMenu.Portal>

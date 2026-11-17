@@ -1,10 +1,4 @@
-/**
- * Full-width notices between the toolbar and the table.
- *
- * The status pill in the header says what the state is; a notice explains what
- * it means for the numbers on screen and offers the way out. Nothing is shown
- * while everything is normal.
- */
+/* Shows connection, pause, server error, and storage notices. */
 
 import type { ReactNode } from "react";
 import { retryFeedNow } from "../lib/feed";
@@ -19,9 +13,20 @@ const TONES: Record<Tone, string> = {
 };
 
 const buttonClass =
-  "rounded border border-current px-2 py-0.5 text-xs font-medium hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400";
+  "rounded border border-current px-2 py-0.5 text-xs font-medium hover:bg-white/10 " +
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400";
 
-function Notice({ tone, icon, children, action }: { tone: Tone; icon: string; children: ReactNode; action?: ReactNode }) {
+function Notice({
+  tone,
+  icon,
+  children,
+  action,
+}: {
+  tone: Tone;
+  icon: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <div className={`flex items-center gap-3 rounded border px-3 py-2 text-sm ${TONES[tone]}`}>
       <span aria-hidden>{icon}</span>
@@ -44,7 +49,7 @@ export function Notices() {
   const lostAt = staleSince ? ` Connection lost at ${formatTime(staleSince)}.` : "";
 
   return (
-    // Errors are announced immediately by screen readers (role="alert" inside), the rest politely.
+    // Server errors use an alert; other notices are announced politely.
     <div className="flex flex-col gap-2 empty:hidden" aria-live="polite">
       {serverError && (
         <div role="alert">

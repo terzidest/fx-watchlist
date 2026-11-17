@@ -1,7 +1,4 @@
-/**
- * What the table area shows when there are no rows to show, and why.
- * Each case says what happened and offers the way out.
- */
+/* Explains an empty table and offers a recovery action. */
 
 import { retryFeedNow } from "../lib/feed";
 import { useWatchlistStore } from "../store/watchlistStore";

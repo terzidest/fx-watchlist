@@ -1,9 +1,4 @@
-/**
- * The signed-in screen: header, controls and the price table.
- *
- * It owns the live feed's lifetime. The connection exists exactly as long as
- * this component is on screen, which is exactly as long as someone is signed in.
- */
+/* Assembles the signed-in screen and manages the live feed's lifetime. */
 
 import { useEffect } from "react";
 import { startFeed, stopFeed } from "../lib/feed";
@@ -21,9 +16,6 @@ export function Watchlist() {
   const logoutError = useAuthStore((state) => state.logoutError);
   const selectedSymbol = useWatchlistStore((state) => state.selectedSymbol);
 
-  // Open the connection when this screen appears and close it when it goes
-  // away (logout, or the session ending). In development React runs this twice
-  // (StrictMode); the socket's own guard keeps that from creating two connections.
   useEffect(() => {
     startFeed();
     return stopFeed;
@@ -40,13 +32,17 @@ export function Watchlist() {
           </span>
           {logoutError && (
             <span role="alert" className="text-xs text-rose-300">
-              ⚠ {logoutError}
+              <span aria-hidden>⚠ </span>
+              {logoutError}
             </span>
           )}
           <button
             type="button"
             onClick={() => void logout()}
-            className="rounded border border-slate-700 px-3 py-1 text-sm hover:border-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
+            className={
+              "rounded border border-slate-700 px-3 py-1 text-sm hover:border-slate-500 " +
+              "focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
+            }
           >
             Log out
           </button>
@@ -63,7 +59,7 @@ export function Watchlist() {
         <div className="min-w-0 flex-1">
           <WatchlistGrid />
         </div>
-        {/* key: a different pair gets a fresh panel instead of reusing the old one's chart. */}
+        {/* Remount the chart when the selected pair changes. */}
         {selectedSymbol && <PairDetails key={selectedSymbol} symbol={selectedSymbol} />}
       </main>
     </div>
