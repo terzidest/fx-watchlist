@@ -65,7 +65,8 @@ function FavouriteCell({ data }: CustomCellRendererProps<Row>) {
       aria-pressed={isFavourite}
       aria-label={isFavourite ? `Remove ${symbol} from favourites` : `Add ${symbol} to favourites`}
       title={isFavourite ? "Remove from favourites" : "Add to favourites"}
-      className={`h-full w-full text-base leading-none hover:text-amber-200 ${isFavourite ? "text-amber-300" : "text-slate-500"}`}
+      // absolute inset-0: the button covers the cell's padding too, so the whole cell is the target
+      className={`absolute inset-0 text-base leading-none hover:text-amber-200 ${isFavourite ? "text-amber-300" : "text-slate-500"}`}
     >
       {isFavourite ? "★" : "☆"}
     </button>
@@ -83,7 +84,7 @@ function PairCell({ data }: CustomCellRendererProps<Row>) {
       onClick={() => selectPair(isSelected ? null : symbol)}
       aria-expanded={isSelected}
       title={isSelected ? "Hide details" : "Show 60-second chart"}
-      className={`h-full w-full text-left font-medium hover:underline ${isSelected ? "text-sky-300" : ""}`}
+      className={`absolute inset-0 px-4 text-left font-medium hover:bg-white/5 ${isSelected ? "text-sky-300" : ""}`}
     >
       <span aria-hidden className="inline-block w-4">
         {isSelected ? "▸" : ""}
@@ -130,7 +131,6 @@ const columnDefs: ColDef<Row>[] = [
     headerName: "",
     headerTooltip: "Favourite",
     cellRenderer: FavouriteCell,
-    cellClass: "p-0",
     flex: 0,
     width: 44,
     minWidth: 44,
@@ -139,7 +139,11 @@ const columnDefs: ColDef<Row>[] = [
     pinned: "left", // star and pair stay in view when a narrow screen scrolls sideways
     lockPinned: true,
   },
-  { field: "symbol", headerName: "Pair", cellRenderer: PairCell, sort: "asc",
+  {
+    field: "symbol",
+    headerName: "Pair",
+    cellRenderer: PairCell,
+    sort: "asc",
     flex: 0,
     width: 130,
     pinned: "left",
