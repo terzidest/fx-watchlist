@@ -14,7 +14,7 @@ import {
   type ValueFormatterParams,
 } from "ag-grid-community";
 import { AgGridReact, type CustomCellRendererProps } from "ag-grid-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { formatTime, normaliseSymbol } from "../lib/format";
 import { rowStore, type Direction, type Row } from "../lib/rows";
 import { selectIsStale, useWatchlistStore } from "../store/watchlistStore";
@@ -42,6 +42,16 @@ const theme = themeQuartz.withPart(colorSchemeDark).withParams({
 const formatPrice = (params: ValueFormatterParams<Row, number>): string =>
   params.value == null || !params.data ? "" : params.value.toFixed(params.data.decimals);
 
+/*
+ * The table is operated with the mouse. Its buttons stay out of the tab order
+ * and do not take focus when clicked, so a later Enter or Space does nothing
+ * and no focus outline is left behind on a cell.
+ */
+const mouseOnly = {
+  tabIndex: -1,
+  onMouseDown: (event: MouseEvent) => event.preventDefault(),
+} as const;
+
 /* Arrow and word together convey direction alongside colour. */
 const DIRECTION: Record<Direction, { label: string; className: string }> = {
   up: { label: "▲ Up", className: "text-emerald-400" },
@@ -62,6 +72,7 @@ function FavouriteCell({ data }: CustomCellRendererProps<Row>) {
   return (
     <button
       type="button"
+      {...mouseOnly}
       onClick={() => toggleFavourite(symbol)}
       aria-pressed={isFavourite}
       aria-label={isFavourite ? `Remove ${symbol} from favourites` : `Add ${symbol} to favourites`}
@@ -82,6 +93,7 @@ function PairCell({ data }: CustomCellRendererProps<Row>) {
   return (
     <button
       type="button"
+      {...mouseOnly}
       onClick={() => selectPair(isSelected ? null : symbol)}
       aria-expanded={isSelected}
       title={isSelected ? "Hide details" : "Show 60-second chart"}
