@@ -25,7 +25,7 @@ export function Toolbar() {
           type="text"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search pairs, e.g. EUR or usdjpy"
+          placeholder="Search pairs, e.g. EUR or USD/JPY"
           aria-label="Search currency pairs"
           autoComplete="off"
           spellCheck={false}
