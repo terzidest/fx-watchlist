@@ -22,10 +22,11 @@ export function Watchlist() {
   }, []);
 
   return (
-    <div className="flex h-screen flex-col bg-slate-950 text-slate-100">
-      <header className="flex items-center gap-4 border-b border-slate-800 px-4 py-3">
+    // Allow page scrolling below the desktop breakpoint.
+    <div className="flex min-h-dvh flex-col bg-slate-950 text-slate-100 xl:h-dvh">
+      <header className="flex flex-wrap items-center gap-4 border-b border-slate-800 px-4 py-3">
         <h1 className="text-base font-semibold">FX Watchlist</h1>
-        <div className="ml-auto flex items-center gap-4">
+        <div className="ml-auto flex flex-wrap items-center gap-4">
           <StatusBar />
           <span className="text-sm text-slate-400">
             Signed in as <span className="font-medium text-slate-200">{username}</span>
@@ -54,9 +55,16 @@ export function Watchlist() {
         <Notices />
       </div>
 
-      <main className="flex min-h-0 flex-1 gap-4 p-4 pt-3">
+      {/* The details panel sits beside the table from xl, and below it otherwise. */}
+      <main className="flex min-h-0 flex-1 flex-col gap-4 p-4 pt-3 xl:flex-row">
         {/* min-w-0 lets the table shrink to make room for the panel. */}
-        <div className="min-w-0 flex-1">
+        {/* The 1166px layout cap keeps prices grouped. Resized columns can scroll within it. */}
+        <div
+          className={
+            "h-[65dvh] min-h-[360px] min-w-0 " +
+            "xl:h-auto xl:min-h-0 xl:max-w-[1166px] xl:flex-1"
+          }
+        >
           <WatchlistGrid />
         </div>
         {/* Remount the chart when the selected pair changes. */}

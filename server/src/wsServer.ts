@@ -99,7 +99,7 @@ export function attachWsServer(server: Server, engine: PriceEngine, sessions: Se
     const message: ErrorMessage = {
       type: "error",
       code: "INTERNAL",
-      message: "The server hit an unexpected problem. Reconnecting.",
+      message: "The server hit an unexpected problem and closed the connection.",
     };
     try {
       ws.send(JSON.stringify(message));

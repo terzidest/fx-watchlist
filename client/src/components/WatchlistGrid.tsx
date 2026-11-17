@@ -5,6 +5,7 @@ import {
   ModuleRegistry,
   colorSchemeDark,
   themeQuartz,
+  type CellClickedEvent,
   type ColDef,
   type GridApi,
   type GridReadyEvent,
@@ -13,7 +14,7 @@ import {
   type ValueFormatterParams,
 } from "ag-grid-community";
 import { AgGridReact, type CustomCellRendererProps } from "ag-grid-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { formatTime, normaliseSymbol } from "../lib/format";
 import { rowStore, type Direction, type Row } from "../lib/rows";
 import { selectIsStale, useWatchlistStore } from "../store/watchlistStore";
@@ -23,10 +24,15 @@ ModuleRegistry.registerModules([AllCommunityModule]);
 
 const theme = themeQuartz.withPart(colorSchemeDark).withParams({
   backgroundColor: "#020617", // Tailwind slate-950, same as the page
+  fontFamily: "inherit",
   fontSize: 13,
+  foregroundColor: "#e2e8f0",
+  headerTextColor: "#94a3b8",
+  headerFontSize: 12,
+  headerFontWeight: 500,
   rowHeight: 30,
   headerHeight: 34,
-  valueChangeValueHighlightBackgroundColor: "rgba(56, 189, 248, 0.16)",
+  valueChangeValueHighlightBackgroundColor: "transparent", // see FLASH below
 });
 
 // ---------------------------------------------------------------------------
@@ -35,6 +41,11 @@ const theme = themeQuartz.withPart(colorSchemeDark).withParams({
 
 const formatPrice = (params: ValueFormatterParams<Row, number>): string =>
   params.value == null || !params.data ? "" : params.value.toFixed(params.data.decimals);
+
+/* Prevent mouse clicks from moving focus into table rows. */
+const keepFocusOutOfRows = (event: MouseEvent): void => {
+  if (event.target instanceof Element && event.target.closest(".ag-row")) event.preventDefault();
+};
 
 /* Arrow and word together convey direction alongside colour. */
 const DIRECTION: Record<Direction, { label: string; className: string }> = {
@@ -56,11 +67,15 @@ function FavouriteCell({ data }: CustomCellRendererProps<Row>) {
   return (
     <button
       type="button"
+      tabIndex={-1}
       onClick={() => toggleFavourite(symbol)}
       aria-pressed={isFavourite}
       aria-label={isFavourite ? `Remove ${symbol} from favourites` : `Add ${symbol} to favourites`}
       title={isFavourite ? "Remove from favourites" : "Add to favourites"}
-      className={`h-full w-full text-base leading-none hover:text-amber-200 ${isFavourite ? "text-amber-300" : "text-slate-500"}`}
+      className={
+        "absolute inset-0 cursor-pointer text-base leading-none hover:text-amber-200 " +
+        (isFavourite ? "text-amber-300" : "text-slate-500")
+      }
     >
       {isFavourite ? "★" : "☆"}
     </button>
@@ -75,10 +90,14 @@ function PairCell({ data }: CustomCellRendererProps<Row>) {
   return (
     <button
       type="button"
+      tabIndex={-1}
       onClick={() => selectPair(isSelected ? null : symbol)}
       aria-expanded={isSelected}
       title={isSelected ? "Hide details" : "Show 60-second chart"}
-      className={`h-full w-full text-left font-medium hover:underline ${isSelected ? "text-sky-300" : ""}`}
+      className={
+        "absolute inset-0 cursor-pointer px-4 text-left font-medium hover:bg-white/5 " +
+        (isSelected ? "text-sky-300" : "")
+      }
     >
       <span aria-hidden className="inline-block w-4">
         {isSelected ? "▸" : ""}
@@ -94,6 +113,18 @@ function PairCell({ data }: CustomCellRendererProps<Row>) {
 
 const NUMERIC = "text-right tabular-nums";
 
+/* Emphasize quoted prices over derived values. */
+const QUOTED = "text-slate-50 font-medium";
+const DERIVED = "text-slate-300";
+
+/**
+ * Tint changed digits using AG Grid's flash class to reduce visual noise.
+ * Transition back to the normal colour after the class is removed.
+ */
+const FLASH =
+  "transition-colors duration-200 " +
+  "[&.ag-cell-data-changed]:text-sky-300 [&.ag-cell-data-changed]:duration-0";
+
 const priceColumn = (
   field: "bid" | "ask" | "spread" | "mid",
   headerName: string,
@@ -102,8 +133,11 @@ const priceColumn = (
   field,
   headerName,
   valueFormatter: formatPrice,
-  cellClass: `${NUMERIC} live-value`,
+  cellClass:
+    `${NUMERIC} ${field === "bid" || field === "ask" ? QUOTED : DERIVED} ` +
+    `${flashOnChange ? FLASH : ""} live-value`,
   headerClass: "ag-right-aligned-header",
+  maxWidth: 190, // on a wide screen the price columns stay together instead of spreading out
   enableCellChangeFlash: flashOnChange,
 });
 
@@ -113,32 +147,59 @@ const columnDefs: ColDef<Row>[] = [
     headerName: "",
     headerTooltip: "Favourite",
     cellRenderer: FavouriteCell,
-    cellClass: "p-0",
     flex: 0,
     width: 44,
     minWidth: 44,
     sortable: false,
     resizable: false,
+    pinned: "left", // star and pair stay in view when a narrow screen scrolls sideways
+    lockPinned: true,
   },
-  { field: "symbol", headerName: "Pair", cellRenderer: PairCell, sort: "asc" },
+  {
+    field: "symbol",
+    headerName: "Pair",
+    cellRenderer: PairCell,
+    sort: "asc",
+    flex: 0,
+    width: 130,
+    pinned: "left",
+    lockPinned: true,
+  },
   priceColumn("bid", "Bid", true),
   priceColumn("ask", "Ask", true),
   priceColumn("spread", "Spread", true),
   // Limit flashing to bid, ask, and spread to reduce visual noise.
   priceColumn("mid", "Mid", false),
-  { field: "direction", headerName: "Movement", cellRenderer: DirectionCell, cellClass: "live-value" },
+  {
+    field: "direction",
+    headerName: "Movement",
+    cellRenderer: DirectionCell,
+    cellClass: "live-value",
+    flex: 0,
+    width: 120,
+  },
   {
     field: "ts",
     headerName: "Updated",
     valueFormatter: (params) => (params.value == null ? "" : formatTime(params.value)),
     cellClass: `${NUMERIC} text-slate-400 live-value`,
     headerClass: "ag-right-aligned-header",
+    flex: 0,
+    width: 110,
   },
 ];
 
 const defaultColDef: ColDef<Row> = { flex: 1, minWidth: 110, sortable: true, resizable: true };
 
 const getRowId = (params: { data: Row }): string => params.data.symbol;
+
+/* Star and pair buttons handle their own clicks. Other cells toggle details. */
+const onCellClicked = (event: CellClickedEvent<Row>): void => {
+  const column = event.column.getColId();
+  if (!event.data || column === "favourite" || column === "symbol") return;
+  const { selectedSymbol, selectPair } = useWatchlistStore.getState();
+  selectPair(selectedSymbol === event.data.symbol ? null : event.data.symbol);
+};
 
 // ---------------------------------------------------------------------------
 // Filtering
@@ -177,7 +238,7 @@ export function WatchlistGrid() {
   const favourites = useWatchlistStore((state) => state.favourites);
 
   const [api, setApi] = useState<GridApi<Row> | null>(null);
-  const [hasVisibleRows, setHasVisibleRows] = useState(false);
+  const [rowCounts, setRowCounts] = useState({ visible: 0, total: 0 });
 
   const onGridReady = useCallback((event: GridReadyEvent<Row>) => setApi(event.api), []);
 
@@ -199,41 +260,59 @@ export function WatchlistGrid() {
   }, [api, search, favouritesOnly, favourites]);
 
   const onModelUpdated = useCallback((event: ModelUpdatedEvent<Row>) => {
-    if (!event.api.isDestroyed()) setHasVisibleRows(event.api.getDisplayedRowCount() > 0);
+    if (event.api.isDestroyed()) return;
+    const visible = event.api.getDisplayedRowCount();
+    const total = event.api.getGridOption("rowData")?.length ?? 0;
+    // This fires on every price update; keep the same object unless a count changed.
+    setRowCounts((previous) =>
+      previous.visible === visible && previous.total === total ? previous : { visible, total },
+    );
   }, []);
 
   let emptyReason: EmptyReason | null = null;
   if (!hasData) {
     if (status === "unavailable") emptyReason = "unreachable";
-  } else if (!hasVisibleRows) {
+  } else if (rowCounts.visible === 0) {
     emptyReason = normaliseSymbol(search) !== "" ? "no-results" : "no-favourites";
   }
 
   return (
-    <div className={`relative h-full w-full ${isStale ? "is-stale" : ""}`}>
-      <AgGridReact<Row>
-        theme={theme}
-        columnDefs={columnDefs}
-        defaultColDef={defaultColDef}
-        getRowId={getRowId}
-        onGridReady={onGridReady}
-        onModelUpdated={onModelUpdated}
-        isExternalFilterPresent={isExternalFilterPresent}
-        doesExternalFilterPass={doesExternalFilterPass}
-        loading={!hasData && status !== "unavailable"}
-        suppressOverlays={[...SUPPRESSED_OVERLAYS]}
-        animateRows={false} // rows sliding around on every re-sort would hurt readability
-        // Keep flashes brief because prices update frequently.
-        cellFlashDuration={80}
-        cellFadeDuration={220}
-        suppressCellFocus
-      />
+    <div className={`flex h-full w-full flex-col ${isStale ? "is-stale" : ""}`}>
+      <div className="relative min-h-0 flex-1" onMouseDownCapture={keepFocusOutOfRows}>
+        <AgGridReact<Row>
+          theme={theme}
+          columnDefs={columnDefs}
+          defaultColDef={defaultColDef}
+          getRowId={getRowId}
+          onGridReady={onGridReady}
+          onModelUpdated={onModelUpdated}
+          onCellClicked={onCellClicked}
+          rowClass="cursor-pointer"
+          isExternalFilterPresent={isExternalFilterPresent}
+          doesExternalFilterPass={doesExternalFilterPass}
+          loading={!hasData && status !== "unavailable"}
+          suppressOverlays={[...SUPPRESSED_OVERLAYS]}
+          animateRows={false} // rows sliding around on every re-sort would hurt readability
+          // Keep flashes brief because prices update frequently.
+          cellFlashDuration={80}
+          cellFadeDuration={220}
+          suppressCellFocus
+        />
 
-      {emptyReason && (
-        // Covers the table body but leaves the column headers visible.
-        <div className="absolute inset-x-0 bottom-0 top-[35px]">
-          <EmptyState reason={emptyReason} />
-        </div>
+        {emptyReason && (
+          // Covers the table body but leaves the column headers visible.
+          <div className="absolute inset-x-0 bottom-0 top-[35px]">
+            <EmptyState reason={emptyReason} />
+          </div>
+        )}
+      </div>
+
+      {hasData && (
+        <p className="shrink-0 pt-2 text-xs tabular-nums text-slate-400">
+          {rowCounts.visible === rowCounts.total
+            ? `${rowCounts.total} pairs`
+            : `${rowCounts.visible} of ${rowCounts.total} pairs`}
+        </p>
       )}
     </div>
   );
