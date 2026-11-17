@@ -120,6 +120,7 @@ const priceColumn = (
   valueFormatter: formatPrice,
   cellClass: `${NUMERIC} ${field === "bid" || field === "ask" ? QUOTED : DERIVED} ${flashOnChange ? FLASH : ""} live-value`,
   headerClass: "ag-right-aligned-header",
+  maxWidth: 190, // on a wide screen the price columns stay together instead of spreading out
   enableCellChangeFlash: flashOnChange,
 });
 
