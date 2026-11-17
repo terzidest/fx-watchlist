@@ -1,11 +1,4 @@
-/**
- * The WebSocket connection to the price server.
- *
- * Plain TypeScript with no React in it. It opens the socket, checks every
- * message against the contract, reconnects when the connection is lost and
- * reports what happens through the handlers it is given. It does not know
- * what a table or a store is.
- */
+/* Manages the price WebSocket and its reconnect attempts. */
 
 import {
   CLOSE_SESSION_ENDED,
@@ -21,47 +14,39 @@ import {
 // Settings
 // ---------------------------------------------------------------------------
 
-const RETRY_BASE_MS = 500; // first retry delay; doubles on every failure
-const RETRY_MAX_MS = 10_000; // delays stop growing here
-const UNAVAILABLE_AFTER = 5; // failed attempts in a row before the status says "unavailable"
-const SILENCE_MS = 5000; // the server sends ~10 messages a second, so 5s of nothing means the link is dead
+const RETRY_BASE_MS = 500;
+const RETRY_MAX_MS = 10_000;
+const UNAVAILABLE_AFTER = 5;
+const SILENCE_MS = 5000;
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
 export type ConnectionStatus =
-  | "connecting" // first attempt, nothing received yet
-  | "live" // snapshot received, updates flowing
-  | "reconnecting" // connection lost, retrying
-  | "unavailable"; // several retries failed; still retrying, more slowly
+  | "connecting"
+  | "live"
+  | "reconnecting"
+  | "unavailable";
 
-export interface PriceSocketHandlers {
+interface PriceSocketHandlers {
   onStatus(status: ConnectionStatus): void;
   onSnapshot(message: SnapshotMessage): void;
   onUpdate(message: UpdateMessage): void;
-  /** The reply to a history request. */
   onHistory(message: HistoryMessage): void;
-  /** The server reported a problem on its side. */
   onServerError(message: ErrorMessage): void;
-  /** A message failed validation and was thrown away. */
   onInvalidMessage(): void;
-  /** The server closed the connection because the session is no longer valid. Nothing is retried. */
   onSessionEnded(): void;
-  /**
-   * A connection attempt ended before any snapshot arrived. The browser does
-   * not say why (a refused login looks the same as a dead server), so the
-   * owner of the socket can use this moment to find out.
-   */
+  /* Called when a socket closes before receiving its first snapshot. */
   onConnectFailed(): void;
 }
 
-export interface PriceSocket {
+interface PriceSocket {
   connect(): void;
   disconnect(): void;
-  /** Skips the current wait and tries again immediately. */
+  /* Skips the current retry delay. */
   retryNow(): void;
-  /** Sends a request to the server. Returns false if there is no live connection to send it on. */
+  /* Returns false until an open socket has received a snapshot. */
   send(message: ClientMessage): boolean;
 }
 
@@ -70,7 +55,7 @@ export interface PriceSocket {
 // ---------------------------------------------------------------------------
 
 export function createPriceSocket(url: string, handlers: PriceSocketHandlers): PriceSocket {
-  let socket: WebSocket | null = null; // the one current socket, or null between attempts
+  let socket: WebSocket | null = null;
   let wanted = false; // true between connect() and disconnect()
   let failures = 0; // attempts in a row that ended without a snapshot
   let lastSeq = -1; // seq of the last message applied; -1 means no snapshot yet
@@ -85,7 +70,6 @@ export function createPriceSocket(url: string, handlers: PriceSocketHandlers): P
     silenceTimer = null;
   };
 
-  /** (Re)starts the countdown that fires if the server goes quiet. */
   const armSilenceTimer = (): void => {
     if (silenceTimer) clearTimeout(silenceTimer);
     silenceTimer = setTimeout(() => {
@@ -95,8 +79,6 @@ export function createPriceSocket(url: string, handlers: PriceSocketHandlers): P
   };
 
   const open = (): void => {
-    // The guard that makes duplicate connections impossible: while a socket
-    // exists, no second one is created, whoever asks.
     if (socket || !wanted) return;
 
     const ws = new WebSocket(url);
@@ -116,7 +98,6 @@ export function createPriceSocket(url: string, handlers: PriceSocketHandlers): P
       socket = null;
 
       if (event.code === CLOSE_SESSION_ENDED) {
-        // Not a network problem: retrying would only be refused again.
         wanted = false;
         clearTimers();
         handlers.onSessionEnded();
@@ -127,13 +108,8 @@ export function createPriceSocket(url: string, handlers: PriceSocketHandlers): P
       scheduleRetry();
       if (!hadSnapshot) handlers.onConnectFailed();
     };
-
-    // The browser gives no detail in an error event, and a close event always
-    // follows it, so the reaction lives in onclose.
-    ws.onerror = () => {};
   };
 
-  /** Gives up on the current socket (dead, or out of sync) and schedules a new attempt. */
   const abandonSocket = (): void => {
     const ws = socket;
     if (!ws) return;
@@ -149,10 +125,8 @@ export function createPriceSocket(url: string, handlers: PriceSocketHandlers): P
     failures += 1;
     handlers.onStatus(failures > UNAVAILABLE_AFTER ? "unavailable" : "reconnecting");
 
-    // Exponential backoff: 0.5s, 1s, 2s, 4s, 8s, then 10s. The random factor
-    // (jitter) spreads clients out, so after a server restart they do not all
-    // reconnect in the same instant.
     const backoff = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (failures - 1));
+    // Add jitter so clients do not all reconnect at once.
     const delay = backoff * (0.75 + Math.random() * 0.5);
     retryTimer = setTimeout(open, delay);
   };
@@ -180,8 +154,7 @@ export function createPriceSocket(url: string, handlers: PriceSocketHandlers): P
         if (lastSeq < 0) return rejectMessage("update before snapshot");
         if (message.seq <= lastSeq) return; // duplicate or out of date: ignore
         if (message.seq !== lastSeq + 1) {
-          // Something was missed, so the prices on screen can no longer be
-          // trusted. Start again from a fresh snapshot.
+          // A sequence gap requires a fresh snapshot.
           console.warn(`[socket] gap in sequence (${lastSeq} -> ${message.seq}), resyncing`);
           return abandonSocket();
         }
@@ -227,14 +200,12 @@ export function createPriceSocket(url: string, handlers: PriceSocketHandlers): P
     },
 
     retryNow() {
-      if (!wanted || socket) return; // nothing to do if already connected or connecting
+      if (!wanted || socket) return;
       clearTimers();
       open();
     },
 
     send(message) {
-      // Only once the snapshot has arrived: before that the connection is not
-      // established as far as the application is concerned.
       if (!socket || socket.readyState !== WebSocket.OPEN || lastSeq < 0) return false;
       socket.send(JSON.stringify(message));
       return true;
