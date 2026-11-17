@@ -58,8 +58,13 @@ export function Watchlist() {
       {/* The details panel sits beside the table from xl, and below it otherwise. */}
       <main className="flex min-h-0 flex-1 flex-col gap-4 p-4 pt-3 xl:flex-row">
         {/* min-w-0 lets the table shrink to make room for the panel. */}
-        {/* Cap the table width to keep price columns grouped. */}
-        <div className="h-[65dvh] min-h-[360px] min-w-0 xl:h-auto xl:min-h-0 xl:max-w-[1166px] xl:flex-1">
+        {/* The 1166px layout cap keeps prices grouped. Resized columns can scroll within it. */}
+        <div
+          className={
+            "h-[65dvh] min-h-[360px] min-w-0 " +
+            "xl:h-auto xl:min-h-0 xl:max-w-[1166px] xl:flex-1"
+          }
+        >
           <WatchlistGrid />
         </div>
         {/* Remount the chart when the selected pair changes. */}

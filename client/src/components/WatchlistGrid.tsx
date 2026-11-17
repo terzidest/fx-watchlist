@@ -72,7 +72,10 @@ function FavouriteCell({ data }: CustomCellRendererProps<Row>) {
       aria-pressed={isFavourite}
       aria-label={isFavourite ? `Remove ${symbol} from favourites` : `Add ${symbol} to favourites`}
       title={isFavourite ? "Remove from favourites" : "Add to favourites"}
-      className={`absolute inset-0 cursor-pointer text-base leading-none hover:text-amber-200 ${isFavourite ? "text-amber-300" : "text-slate-500"}`}
+      className={
+        "absolute inset-0 cursor-pointer text-base leading-none hover:text-amber-200 " +
+        (isFavourite ? "text-amber-300" : "text-slate-500")
+      }
     >
       {isFavourite ? "★" : "☆"}
     </button>
@@ -91,7 +94,10 @@ function PairCell({ data }: CustomCellRendererProps<Row>) {
       onClick={() => selectPair(isSelected ? null : symbol)}
       aria-expanded={isSelected}
       title={isSelected ? "Hide details" : "Show 60-second chart"}
-      className={`absolute inset-0 cursor-pointer px-4 text-left font-medium hover:bg-white/5 ${isSelected ? "text-sky-300" : ""}`}
+      className={
+        "absolute inset-0 cursor-pointer px-4 text-left font-medium hover:bg-white/5 " +
+        (isSelected ? "text-sky-300" : "")
+      }
     >
       <span aria-hidden className="inline-block w-4">
         {isSelected ? "▸" : ""}
@@ -115,7 +121,9 @@ const DERIVED = "text-slate-300";
  * Tint changed digits using AG Grid's flash class to reduce visual noise.
  * Transition back to the normal colour after the class is removed.
  */
-const FLASH = "transition-colors duration-200 [&.ag-cell-data-changed]:text-sky-300 [&.ag-cell-data-changed]:duration-0";
+const FLASH =
+  "transition-colors duration-200 " +
+  "[&.ag-cell-data-changed]:text-sky-300 [&.ag-cell-data-changed]:duration-0";
 
 const priceColumn = (
   field: "bid" | "ask" | "spread" | "mid",
@@ -125,7 +133,9 @@ const priceColumn = (
   field,
   headerName,
   valueFormatter: formatPrice,
-  cellClass: `${NUMERIC} ${field === "bid" || field === "ask" ? QUOTED : DERIVED} ${flashOnChange ? FLASH : ""} live-value`,
+  cellClass:
+    `${NUMERIC} ${field === "bid" || field === "ask" ? QUOTED : DERIVED} ` +
+    `${flashOnChange ? FLASH : ""} live-value`,
   headerClass: "ag-right-aligned-header",
   maxWidth: 190, // on a wide screen the price columns stay together instead of spreading out
   enableCellChangeFlash: flashOnChange,
