@@ -43,14 +43,13 @@ const formatPrice = (params: ValueFormatterParams<Row, number>): string =>
   params.value == null || !params.data ? "" : params.value.toFixed(params.data.decimals);
 
 /*
- * The table is operated with the mouse. Its buttons stay out of the tab order
- * and do not take focus when clicked, so a later Enter or Space does nothing
- * and no focus outline is left behind on a cell.
+ * The table is operated with the mouse. A click must not leave keyboard focus
+ * on a row or on a button inside it: the next key press would draw a focus
+ * border there, and Enter would activate a focused button again.
  */
-const mouseOnly = {
-  tabIndex: -1,
-  onMouseDown: (event: MouseEvent) => event.preventDefault(),
-} as const;
+const keepFocusOutOfRows = (event: MouseEvent): void => {
+  if (event.target instanceof Element && event.target.closest(".ag-row")) event.preventDefault();
+};
 
 /* Arrow and word together convey direction alongside colour. */
 const DIRECTION: Record<Direction, { label: string; className: string }> = {
@@ -72,7 +71,7 @@ function FavouriteCell({ data }: CustomCellRendererProps<Row>) {
   return (
     <button
       type="button"
-      {...mouseOnly}
+      tabIndex={-1}
       onClick={() => toggleFavourite(symbol)}
       aria-pressed={isFavourite}
       aria-label={isFavourite ? `Remove ${symbol} from favourites` : `Add ${symbol} to favourites`}
@@ -93,7 +92,7 @@ function PairCell({ data }: CustomCellRendererProps<Row>) {
   return (
     <button
       type="button"
-      {...mouseOnly}
+      tabIndex={-1}
       onClick={() => selectPair(isSelected ? null : symbol)}
       aria-expanded={isSelected}
       title={isSelected ? "Hide details" : "Show 60-second chart"}
@@ -279,7 +278,7 @@ export function WatchlistGrid() {
 
   return (
     <div className={`flex h-full w-full flex-col ${isStale ? "is-stale" : ""}`}>
-      <div className="relative min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1" onMouseDownCapture={keepFocusOutOfRows}>
         <AgGridReact<Row>
           theme={theme}
           columnDefs={columnDefs}
