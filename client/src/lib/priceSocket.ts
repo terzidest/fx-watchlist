@@ -35,7 +35,6 @@ interface PriceSocketHandlers {
   onUpdate(message: UpdateMessage): void;
   onHistory(message: HistoryMessage): void;
   onServerError(message: ErrorMessage): void;
-  onInvalidMessage(): void;
   onSessionEnded(): void;
   /* Called when a socket closes before receiving its first snapshot. */
   onConnectFailed(): void;
@@ -179,7 +178,6 @@ export function createPriceSocket(url: string, handlers: PriceSocketHandlers): P
     if (invalidCount === 1 || invalidCount % 50 === 0) {
       console.warn(`[socket] ignored invalid message (${reason}); ${invalidCount} so far`);
     }
-    handlers.onInvalidMessage();
   };
 
   return {

@@ -18,7 +18,6 @@ interface WatchlistState {
   /* True briefly after a lost connection comes back. */
   recovered: boolean;
   serverError: { message: string; at: number } | null;
-  invalidMessages: number;
 
   // ---------------------------------------------------------------------------
   // View
@@ -41,7 +40,6 @@ interface WatchlistState {
   dismissRecovered(): void;
   setServerError(message: string): void;
   dismissServerError(): void;
-  countInvalidMessage(): void;
   setPaused(paused: boolean): void;
   setSearch(search: string): void;
   setFavouritesOnly(value: boolean): void;
@@ -59,7 +57,6 @@ const initialSessionState = {
   staleSince: null,
   recovered: false,
   serverError: null,
-  invalidMessages: 0,
 
   paused: false,
   pausedAt: null,
@@ -91,7 +88,6 @@ export const useWatchlistStore = create<WatchlistState>((set, get) => ({
   dismissRecovered: () => set({ recovered: false }),
   setServerError: (message) => set({ serverError: { message, at: Date.now() } }),
   dismissServerError: () => set({ serverError: null }),
-  countInvalidMessage: () => set((state) => ({ invalidMessages: state.invalidMessages + 1 })),
 
   setPaused: (paused) => {
     rowStore.setPaused(paused);

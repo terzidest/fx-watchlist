@@ -21,7 +21,6 @@ const socket = createPriceSocket(url, {
   onUpdate: (message) => rowStore.applyUpdate(message.quotes),
   onHistory: handleHistoryReply,
   onServerError: (message) => store().setServerError(message.message),
-  onInvalidMessage: () => store().countInvalidMessage(),
   onSessionEnded: () => useAuthStore.getState().sessionEnded(),
   onConnectFailed: () => void checkSessionStillValid(),
 });
