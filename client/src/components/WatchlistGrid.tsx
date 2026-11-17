@@ -5,6 +5,7 @@ import {
   ModuleRegistry,
   colorSchemeDark,
   themeQuartz,
+  type CellClickedEvent,
   type ColDef,
   type GridApi,
   type GridReadyEvent,
@@ -66,7 +67,7 @@ function FavouriteCell({ data }: CustomCellRendererProps<Row>) {
       aria-label={isFavourite ? `Remove ${symbol} from favourites` : `Add ${symbol} to favourites`}
       title={isFavourite ? "Remove from favourites" : "Add to favourites"}
       // absolute inset-0: the button covers the cell's padding too, so the whole cell is the target
-      className={`absolute inset-0 text-base leading-none hover:text-amber-200 ${isFavourite ? "text-amber-300" : "text-slate-500"}`}
+      className={`absolute inset-0 cursor-pointer text-base leading-none hover:text-amber-200 ${isFavourite ? "text-amber-300" : "text-slate-500"}`}
     >
       {isFavourite ? "★" : "☆"}
     </button>
@@ -84,7 +85,7 @@ function PairCell({ data }: CustomCellRendererProps<Row>) {
       onClick={() => selectPair(isSelected ? null : symbol)}
       aria-expanded={isSelected}
       title={isSelected ? "Hide details" : "Show 60-second chart"}
-      className={`absolute inset-0 px-4 text-left font-medium hover:bg-white/5 ${isSelected ? "text-sky-300" : ""}`}
+      className={`absolute inset-0 cursor-pointer px-4 text-left font-medium hover:bg-white/5 ${isSelected ? "text-sky-300" : ""}`}
     >
       <span aria-hidden className="inline-block w-4">
         {isSelected ? "▸" : ""}
@@ -177,6 +178,18 @@ const defaultColDef: ColDef<Row> = { flex: 1, minWidth: 110, sortable: true, res
 
 const getRowId = (params: { data: Row }): string => params.data.symbol;
 
+/*
+ * Clicking any cell of a row opens that pair's details, or closes them if
+ * they are open. The star and pair cells are skipped: their buttons handle
+ * the click themselves, and the pair button is the keyboard way in.
+ */
+const onCellClicked = (event: CellClickedEvent<Row>): void => {
+  const column = event.column.getColId();
+  if (!event.data || column === "favourite" || column === "symbol") return;
+  const { selectedSymbol, selectPair } = useWatchlistStore.getState();
+  selectPair(selectedSymbol === event.data.symbol ? null : event.data.symbol);
+};
+
 // ---------------------------------------------------------------------------
 // Filtering
 // ---------------------------------------------------------------------------
@@ -262,6 +275,8 @@ export function WatchlistGrid() {
           getRowId={getRowId}
           onGridReady={onGridReady}
           onModelUpdated={onModelUpdated}
+          onCellClicked={onCellClicked}
+          rowClass="cursor-pointer"
           isExternalFilterPresent={isExternalFilterPresent}
           doesExternalFilterPass={doesExternalFilterPass}
           loading={!hasData && status !== "unavailable"}
