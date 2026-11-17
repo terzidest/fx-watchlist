@@ -24,10 +24,10 @@ ModuleRegistry.registerModules([AllCommunityModule]);
 
 const theme = themeQuartz.withPart(colorSchemeDark).withParams({
   backgroundColor: "#020617", // Tailwind slate-950, same as the page
-  fontFamily: "inherit", // the page's font, not the theme's own
+  fontFamily: "inherit",
   fontSize: 13,
-  foregroundColor: "#e2e8f0", // slate-200: softer than pure white on a dark page
-  headerTextColor: "#94a3b8", // slate-400: headers label the data, they are not data
+  foregroundColor: "#e2e8f0",
+  headerTextColor: "#94a3b8",
   headerFontSize: 12,
   headerFontWeight: 500,
   rowHeight: 30,
@@ -42,11 +42,7 @@ const theme = themeQuartz.withPart(colorSchemeDark).withParams({
 const formatPrice = (params: ValueFormatterParams<Row, number>): string =>
   params.value == null || !params.data ? "" : params.value.toFixed(params.data.decimals);
 
-/*
- * The table is operated with the mouse. A click must not leave keyboard focus
- * on a row or on a button inside it: the next key press would draw a focus
- * border there, and Enter would activate a focused button again.
- */
+/* Prevent mouse clicks from moving focus into table rows. */
 const keepFocusOutOfRows = (event: MouseEvent): void => {
   if (event.target instanceof Element && event.target.closest(".ag-row")) event.preventDefault();
 };
@@ -76,7 +72,6 @@ function FavouriteCell({ data }: CustomCellRendererProps<Row>) {
       aria-pressed={isFavourite}
       aria-label={isFavourite ? `Remove ${symbol} from favourites` : `Add ${symbol} to favourites`}
       title={isFavourite ? "Remove from favourites" : "Add to favourites"}
-      // absolute inset-0: the button covers the cell's padding too, so the whole cell is the target
       className={`absolute inset-0 cursor-pointer text-base leading-none hover:text-amber-200 ${isFavourite ? "text-amber-300" : "text-slate-500"}`}
     >
       {isFavourite ? "★" : "☆"}
@@ -112,14 +107,13 @@ function PairCell({ data }: CustomCellRendererProps<Row>) {
 
 const NUMERIC = "text-right tabular-nums";
 
-/* Bid and ask are the data; spread and mid are derived from them, so quieter. */
+/* Emphasize quoted prices over derived values. */
 const QUOTED = "text-slate-50 font-medium";
 const DERIVED = "text-slate-300";
 
-/*
- * A changed value briefly turns sky blue, then fades back. AG Grid marks the
- * cell with ag-cell-data-changed; tinting the digits instead of filling the
- * cell keeps a third of the table from lighting up at once.
+/**
+ * Tint changed digits using AG Grid's flash class to reduce visual noise.
+ * Transition back to the normal colour after the class is removed.
  */
 const FLASH = "transition-colors duration-200 [&.ag-cell-data-changed]:text-sky-300 [&.ag-cell-data-changed]:duration-0";
 
@@ -189,11 +183,7 @@ const defaultColDef: ColDef<Row> = { flex: 1, minWidth: 110, sortable: true, res
 
 const getRowId = (params: { data: Row }): string => params.data.symbol;
 
-/*
- * Clicking any cell of a row opens that pair's details, or closes them if
- * they are open. The star and pair cells are skipped: their buttons handle
- * the click themselves, and the pair button is the keyboard way in.
- */
+/* Star and pair buttons handle their own clicks. Other cells toggle details. */
 const onCellClicked = (event: CellClickedEvent<Row>): void => {
   const column = event.column.getColId();
   if (!event.data || column === "favourite" || column === "symbol") return;
@@ -307,7 +297,6 @@ export function WatchlistGrid() {
         )}
       </div>
 
-      {/* How many pairs the search and favourites filter leave on screen. */}
       {hasData && (
         <p className="shrink-0 pt-2 text-xs tabular-nums text-slate-400">
           {rowCounts.visible === rowCounts.total

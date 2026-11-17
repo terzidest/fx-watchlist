@@ -22,7 +22,7 @@ export function Watchlist() {
   }, []);
 
   return (
-    // From xl (1280px) the page fills the screen; below that it scrolls.
+    // Allow page scrolling below the desktop breakpoint.
     <div className="flex min-h-dvh flex-col bg-slate-950 text-slate-100 xl:h-dvh">
       <header className="flex flex-wrap items-center gap-4 border-b border-slate-800 px-4 py-3">
         <h1 className="text-base font-semibold">FX Watchlist</h1>
@@ -58,7 +58,7 @@ export function Watchlist() {
       {/* The details panel sits beside the table from xl, and below it otherwise. */}
       <main className="flex min-h-0 flex-1 flex-col gap-4 p-4 pt-3 xl:flex-row">
         {/* min-w-0 lets the table shrink to make room for the panel. */}
-        {/* max-w: the columns' combined maximum width, so the grid never shows an empty area. */}
+        {/* Cap the table width to keep price columns grouped. */}
         <div className="h-[65dvh] min-h-[360px] min-w-0 xl:h-auto xl:min-h-0 xl:max-w-[1166px] xl:flex-1">
           <WatchlistGrid />
         </div>
