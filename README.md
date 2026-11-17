@@ -77,7 +77,8 @@ enabled in production. WebSocket upgrades and debug routes require a valid sessi
 The upgrade checks the Origin host and port against the request Host. Logout closes
 that session's sockets; heartbeat checks also enforce expiry. Login failures use a
 generic response, credentials are compared using hashed buffers and
-`timingSafeEqual`, and request sizes and the session store are bounded.
+`timingSafeEqual`, and request sizes and the session store are bounded. The password
+is never stored in the browser; the only stored data is the favourites list.
 
 ## Known limitations
 
@@ -86,8 +87,8 @@ generic response, credentials are compared using hashed buffers and
 - Sessions are held in memory. The server does not serve the production client build.
 - Table row actions are mouse-only. Keyboard users can reach controls and headers,
   but cannot favourite pairs or open details from rows.
-- No automated test suite.
-  heartbeat timeout, slow-client handling and full session expiry need further checks.
+- No automated test suite. Slow-client handling and full session expiry are
+  implemented but were not exercised.
 - Each start selects 100 of 120 possible pairs, so saved favourites may be absent.
 
 ## With more time
