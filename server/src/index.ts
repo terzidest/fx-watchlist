@@ -1,6 +1,4 @@
-/**
- * Server entry point: builds the pieces, connects them and handles shutdown.
- */
+/* Wires up the HTTP API, price feed, and server lifecycle. */
 
 import { createServer } from "node:http";
 import express, { type ErrorRequestHandler } from "express";
@@ -16,8 +14,7 @@ const SHUTDOWN_TIMEOUT_MS = 5000;
 const app = express();
 app.use(express.json());
 
-// The raw http server is created explicitly (not via app.listen) because the
-// WebSocket layer needs it to receive "upgrade" requests.
+// The WebSocket layer listens for upgrade events on this HTTP server.
 const server = createServer(app);
 const engine = new PriceEngine();
 const sessions = new SessionStore();
@@ -32,22 +29,20 @@ app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", clients: ws.clientCount, engineListeners: engine.listenerCount });
 });
 
-app.use("/api", auth.router); // login, logout, session
+app.use("/api", auth.router);
 
 // The debug endpoints can disconnect every user, so they need a session too.
 app.use("/api/debug", auth.requireSession, createDebugRoutes(ws));
 
-// Anything not matched above. JSON, so the client never has to parse an HTML error page.
+// Return JSON for unmatched routes so API clients can parse the response.
 app.use((req, res) => {
   res.status(404).json({ error: "NOT_FOUND", message: `No route for ${req.method} ${req.path}.` });
 });
 
-// Express recognises an error handler by its four arguments. The details go to
-// the server log; the client gets a generic message with nothing internal in it.
+/* Express identifies error middleware by its four arguments. */
 const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   // Errors raised by express.json() for a bad body carry a 4xx status; keep it.
   const status = typeof err?.status === "number" && err.status >= 400 && err.status < 500 ? err.status : 500;
-  // A bad request is the caller's mistake: one line. A 500 is ours: full stack trace.
   if (status === 500) console.error(`[http] ${req.method} ${req.path} failed:`, err);
   else console.warn(`[http] ${req.method} ${req.path} rejected (${status}): ${err?.message}`);
   res.status(status).json(
@@ -63,7 +58,6 @@ app.use(errorHandler);
 // ---------------------------------------------------------------------------
 
 server.on("error", (err: NodeJS.ErrnoException) => {
-  // The usual cause is the port being taken. Say so plainly and stop.
   console.error(
     err.code === "EADDRINUSE"
       ? `[server] port ${PORT} is already in use. Stop the other process or set PORT.`
@@ -88,9 +82,9 @@ function shutdown(signal: string): void {
   shuttingDown = true;
   console.log(`[server] ${signal} received, shutting down`);
 
-  engine.stop(); // no more ticks
-  sessions.stop(); // no more expiry sweeps
-  ws.close(); // tell every client the server is going away
+  engine.stop();
+  sessions.stop();
+  ws.close();
   server.close(() => {
     console.log("[server] closed cleanly");
     process.exit(0);
@@ -104,5 +98,5 @@ function shutdown(signal: string): void {
   }, SHUTDOWN_TIMEOUT_MS).unref();
 }
 
-process.on("SIGINT", () => shutdown("SIGINT")); // Ctrl+C
-process.on("SIGTERM", () => shutdown("SIGTERM")); // sent by process managers and `tsx watch`
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));

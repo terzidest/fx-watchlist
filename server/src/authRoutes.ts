@@ -1,6 +1,4 @@
-/**
- * Login, logout and "who am I", plus the middleware that protects other routes.
- */
+/* Login, logout, and session lookup for the demo account. */
 
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { ApiError, SessionResponse } from "@fx/shared";
@@ -12,14 +10,13 @@ import type { WsLayer } from "./wsServer";
 // Settings
 // ---------------------------------------------------------------------------
 
-// The one demo account. Defaults exist so the app runs without any setup;
-// set DEMO_USER and DEMO_PASSWORD to change them.
+// Environment overrides let the demo run with custom credentials.
 const DEFAULT_USER = "demo";
 const DEFAULT_PASSWORD = "demo1234";
 const DEMO_USER = process.env.DEMO_USER || DEFAULT_USER;
 const DEMO_PASSWORD = process.env.DEMO_PASSWORD || DEFAULT_PASSWORD;
 
-const MAX_FIELD_LENGTH = 200; // longer input is refused before any comparison is made
+const MAX_FIELD_LENGTH = 200;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -30,13 +27,11 @@ const sendError = (res: Response, status: number, error: string, message: string
   res.status(status).json(body);
 };
 
-/**
- * Compares two strings in constant time.
- *
- * A plain `a === b` stops at the first different character, so how long it
- * takes leaks how much of a guess was right. Hashing both first gives two
- * values of equal length, which is what timingSafeEqual requires.
- */
+function isValidCredentialField(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= MAX_FIELD_LENGTH;
+}
+
+/* Hash both inputs because timingSafeEqual requires equal-length buffers. */
 function safeEqual(a: string, b: string): boolean {
   const hash = (text: string): Buffer => createHash("sha256").update(text).digest();
   return timingSafeEqual(hash(a), hash(b));
@@ -51,10 +46,7 @@ export function createAuth(sessions: SessionStore, ws: WsLayer) {
     console.warn(`[auth] using the default demo account ("${DEMO_USER}"). Set DEMO_PASSWORD to change it.`);
   }
 
-  /**
-   * Middleware: lets the request through only if it carries a valid session
-   * cookie. The session is left in res.locals for the handlers that follow.
-   */
+  /* Makes the validated session available to downstream handlers in res.locals. */
   const requireSession: RequestHandler = (req, res, next) => {
     const session = sessions.fromCookieHeader(req.headers.cookie);
     if (!session) {
@@ -68,22 +60,13 @@ export function createAuth(sessions: SessionStore, ws: WsLayer) {
   const router = Router();
 
   router.post("/login", (req, res) => {
-    // The body is whatever the client sent; check it before using it.
     const { username, password } = (req.body ?? {}) as Record<string, unknown>;
-    if (
-      typeof username !== "string" ||
-      typeof password !== "string" ||
-      username.length === 0 ||
-      password.length === 0 ||
-      username.length > MAX_FIELD_LENGTH ||
-      password.length > MAX_FIELD_LENGTH
-    ) {
+    if (!isValidCredentialField(username) || !isValidCredentialField(password)) {
       sendError(res, 400, "BAD_REQUEST", "Username and password are required.");
       return;
     }
 
-    // Both comparisons always run (no short-circuit), and the answer never
-    // says which of the two was wrong.
+    // Run both comparisons even if the username is wrong.
     const userOk = safeEqual(username, DEMO_USER);
     const passwordOk = safeEqual(password, DEMO_PASSWORD);
     if (!userOk || !passwordOk) {
@@ -102,9 +85,9 @@ export function createAuth(sessions: SessionStore, ws: WsLayer) {
     const session = sessions.fromCookieHeader(req.headers.cookie);
     if (session) {
       sessions.delete(session.id);
-      ws.closeSession(session.id); // the live connection must not outlive the session
+      ws.closeSession(session.id);
     }
-    // Always answers the same way: logging out twice is not an error.
+    // Repeated logout still clears the cookie and returns 204.
     res.setHeader("Set-Cookie", clearedSessionCookie());
     res.status(204).end();
   });
