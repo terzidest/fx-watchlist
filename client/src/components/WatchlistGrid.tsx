@@ -31,7 +31,7 @@ const theme = themeQuartz.withPart(colorSchemeDark).withParams({
   headerFontWeight: 500,
   rowHeight: 30,
   headerHeight: 34,
-  valueChangeValueHighlightBackgroundColor: "rgba(56, 189, 248, 0.16)",
+  valueChangeValueHighlightBackgroundColor: "transparent", // see FLASH below
 });
 
 // ---------------------------------------------------------------------------
@@ -103,6 +103,13 @@ const NUMERIC = "text-right tabular-nums";
 const QUOTED = "text-slate-50 font-medium";
 const DERIVED = "text-slate-300";
 
+/*
+ * A changed value briefly turns sky blue, then fades back. AG Grid marks the
+ * cell with ag-cell-data-changed; tinting the digits instead of filling the
+ * cell keeps a third of the table from lighting up at once.
+ */
+const FLASH = "transition-colors duration-200 [&.ag-cell-data-changed]:text-sky-300 [&.ag-cell-data-changed]:duration-0";
+
 const priceColumn = (
   field: "bid" | "ask" | "spread" | "mid",
   headerName: string,
@@ -111,7 +118,7 @@ const priceColumn = (
   field,
   headerName,
   valueFormatter: formatPrice,
-  cellClass: `${NUMERIC} ${field === "bid" || field === "ask" ? QUOTED : DERIVED} live-value`,
+  cellClass: `${NUMERIC} ${field === "bid" || field === "ask" ? QUOTED : DERIVED} ${flashOnChange ? FLASH : ""} live-value`,
   headerClass: "ag-right-aligned-header",
   enableCellChangeFlash: flashOnChange,
 });
