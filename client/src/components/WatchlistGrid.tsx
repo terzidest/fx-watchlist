@@ -209,7 +209,7 @@ export function WatchlistGrid() {
   const favourites = useWatchlistStore((state) => state.favourites);
 
   const [api, setApi] = useState<GridApi<Row> | null>(null);
-  const [hasVisibleRows, setHasVisibleRows] = useState(false);
+  const [rowCounts, setRowCounts] = useState({ visible: 0, total: 0 });
 
   const onGridReady = useCallback((event: GridReadyEvent<Row>) => setApi(event.api), []);
 
@@ -231,41 +231,58 @@ export function WatchlistGrid() {
   }, [api, search, favouritesOnly, favourites]);
 
   const onModelUpdated = useCallback((event: ModelUpdatedEvent<Row>) => {
-    if (!event.api.isDestroyed()) setHasVisibleRows(event.api.getDisplayedRowCount() > 0);
+    if (event.api.isDestroyed()) return;
+    const visible = event.api.getDisplayedRowCount();
+    const total = event.api.getGridOption("rowData")?.length ?? 0;
+    // This fires on every price update; keep the same object unless a count changed.
+    setRowCounts((previous) =>
+      previous.visible === visible && previous.total === total ? previous : { visible, total },
+    );
   }, []);
 
   let emptyReason: EmptyReason | null = null;
   if (!hasData) {
     if (status === "unavailable") emptyReason = "unreachable";
-  } else if (!hasVisibleRows) {
+  } else if (rowCounts.visible === 0) {
     emptyReason = normaliseSymbol(search) !== "" ? "no-results" : "no-favourites";
   }
 
   return (
-    <div className={`relative h-full w-full ${isStale ? "is-stale" : ""}`}>
-      <AgGridReact<Row>
-        theme={theme}
-        columnDefs={columnDefs}
-        defaultColDef={defaultColDef}
-        getRowId={getRowId}
-        onGridReady={onGridReady}
-        onModelUpdated={onModelUpdated}
-        isExternalFilterPresent={isExternalFilterPresent}
-        doesExternalFilterPass={doesExternalFilterPass}
-        loading={!hasData && status !== "unavailable"}
-        suppressOverlays={[...SUPPRESSED_OVERLAYS]}
-        animateRows={false} // rows sliding around on every re-sort would hurt readability
-        // Keep flashes brief because prices update frequently.
-        cellFlashDuration={80}
-        cellFadeDuration={220}
-        suppressCellFocus
-      />
+    <div className={`flex h-full w-full flex-col ${isStale ? "is-stale" : ""}`}>
+      <div className="relative min-h-0 flex-1">
+        <AgGridReact<Row>
+          theme={theme}
+          columnDefs={columnDefs}
+          defaultColDef={defaultColDef}
+          getRowId={getRowId}
+          onGridReady={onGridReady}
+          onModelUpdated={onModelUpdated}
+          isExternalFilterPresent={isExternalFilterPresent}
+          doesExternalFilterPass={doesExternalFilterPass}
+          loading={!hasData && status !== "unavailable"}
+          suppressOverlays={[...SUPPRESSED_OVERLAYS]}
+          animateRows={false} // rows sliding around on every re-sort would hurt readability
+          // Keep flashes brief because prices update frequently.
+          cellFlashDuration={80}
+          cellFadeDuration={220}
+          suppressCellFocus
+        />
 
-      {emptyReason && (
-        // Covers the table body but leaves the column headers visible.
-        <div className="absolute inset-x-0 bottom-0 top-[35px]">
-          <EmptyState reason={emptyReason} />
-        </div>
+        {emptyReason && (
+          // Covers the table body but leaves the column headers visible.
+          <div className="absolute inset-x-0 bottom-0 top-[35px]">
+            <EmptyState reason={emptyReason} />
+          </div>
+        )}
+      </div>
+
+      {/* How many pairs the search and favourites filter leave on screen. */}
+      {hasData && (
+        <p className="shrink-0 pt-2 text-xs tabular-nums text-slate-400">
+          {rowCounts.visible === rowCounts.total
+            ? `${rowCounts.total} pairs`
+            : `${rowCounts.visible} of ${rowCounts.total} pairs`}
+        </p>
       )}
     </div>
   );
