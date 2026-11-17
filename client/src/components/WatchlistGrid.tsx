@@ -23,7 +23,12 @@ ModuleRegistry.registerModules([AllCommunityModule]);
 
 const theme = themeQuartz.withPart(colorSchemeDark).withParams({
   backgroundColor: "#020617", // Tailwind slate-950, same as the page
+  fontFamily: "inherit", // the page's font, not the theme's own
   fontSize: 13,
+  foregroundColor: "#e2e8f0", // slate-200: softer than pure white on a dark page
+  headerTextColor: "#94a3b8", // slate-400: headers label the data, they are not data
+  headerFontSize: 12,
+  headerFontWeight: 500,
   rowHeight: 30,
   headerHeight: 34,
   valueChangeValueHighlightBackgroundColor: "rgba(56, 189, 248, 0.16)",
@@ -94,6 +99,10 @@ function PairCell({ data }: CustomCellRendererProps<Row>) {
 
 const NUMERIC = "text-right tabular-nums";
 
+/* Bid and ask are the data; spread and mid are derived from them, so quieter. */
+const QUOTED = "text-slate-50 font-medium";
+const DERIVED = "text-slate-300";
+
 const priceColumn = (
   field: "bid" | "ask" | "spread" | "mid",
   headerName: string,
@@ -102,7 +111,7 @@ const priceColumn = (
   field,
   headerName,
   valueFormatter: formatPrice,
-  cellClass: `${NUMERIC} live-value`,
+  cellClass: `${NUMERIC} ${field === "bid" || field === "ask" ? QUOTED : DERIVED} live-value`,
   headerClass: "ag-right-aligned-header",
   enableCellChangeFlash: flashOnChange,
 });
