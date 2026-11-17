@@ -136,19 +136,28 @@ const columnDefs: ColDef<Row>[] = [
     sortable: false,
     resizable: false,
   },
-  { field: "symbol", headerName: "Pair", cellRenderer: PairCell, sort: "asc" },
+  { field: "symbol", headerName: "Pair", cellRenderer: PairCell, sort: "asc", flex: 0, width: 130 },
   priceColumn("bid", "Bid", true),
   priceColumn("ask", "Ask", true),
   priceColumn("spread", "Spread", true),
   // Limit flashing to bid, ask, and spread to reduce visual noise.
   priceColumn("mid", "Mid", false),
-  { field: "direction", headerName: "Movement", cellRenderer: DirectionCell, cellClass: "live-value" },
+  {
+    field: "direction",
+    headerName: "Movement",
+    cellRenderer: DirectionCell,
+    cellClass: "live-value",
+    flex: 0,
+    width: 120,
+  },
   {
     field: "ts",
     headerName: "Updated",
     valueFormatter: (params) => (params.value == null ? "" : formatTime(params.value)),
     cellClass: `${NUMERIC} text-slate-400 live-value`,
     headerClass: "ag-right-aligned-header",
+    flex: 0,
+    width: 110,
   },
 ];
 
