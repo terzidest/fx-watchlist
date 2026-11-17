@@ -1,4 +1,4 @@
-/** Types and runtime validation shared by the client and server. */
+/* Types and runtime validation shared by the client and server. */
 
 // ---------------------------------------------------------------------------
 // Data Types

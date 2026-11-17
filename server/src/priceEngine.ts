@@ -1,4 +1,4 @@
-/** Generates prices and chart history for all connected clients. */
+/* Generates prices and chart history for all connected clients. */
 
 import {
   HISTORY_SECONDS,
@@ -39,7 +39,7 @@ const CURRENCIES: ReadonlyArray<readonly [code: string, usdValue: number]> = [
 
 export type TickListener = (changed: Quote[]) => void;
 
-/** Prices use integer ticks to avoid drift from repeated decimal additions. */
+/* Prices use integer ticks to avoid drift from repeated decimal additions. */
 interface PairState {
   info: PairInfo;
   scale: number; // ticks per 1.0 of price: 10 ** decimals
@@ -62,7 +62,7 @@ function shuffle<T>(items: readonly T[]): T[] {
   return out;
 }
 
-/** Builds every possible pair (16 currencies give 120), then keeps a random 100. */
+/* Builds every possible pair (16 currencies give 120), then keeps a random 100. */
 function createPairs(now: number): PairState[] {
   const all: PairState[] = [];
 
@@ -95,7 +95,7 @@ function createPairs(now: number): PairState[] {
     .sort((a, b) => a.info.symbol.localeCompare(b.info.symbol));
 }
 
-/** The only place ticks become the decimal prices sent to clients. */
+/* The only place ticks become the decimal prices sent to clients. */
 function toQuote(pair: PairState): Quote {
   return {
     symbol: pair.info.symbol,
@@ -131,12 +131,12 @@ export class PriceEngine {
     return pair ? [...pair.history] : null; // a copy: callers cannot change it
   }
 
-  /** Reported by /api/health. */
+  /* Reported by /api/health. */
   get listenerCount(): number {
     return this.listeners.size;
   }
 
-  /** Returns a function that removes the listener. */
+  /* Returns a function that removes the listener. */
   subscribe(listener: TickListener): () => void {
     this.listeners.add(listener);
     return () => {
@@ -198,7 +198,7 @@ export class PriceEngine {
     pair.ts = now;
   }
 
-  /** One sample per second, capped at HISTORY_SECONDS per pair. */
+  /* One sample per second, capped at HISTORY_SECONDS per pair. */
   private recordHistory(): void {
     const now = Date.now();
     for (const pair of this.pairs) {
