@@ -48,8 +48,8 @@ export interface UpdateMessage {
 /* The server failed, or the client sent a request it could not answer. */
 export interface ErrorMessage {
   type: "error";
-  code: string; // stable, for code: "BAD_REQUEST", "UNKNOWN_SYMBOL", ...
-  message: string; // for people
+  code: string; //"BAD_REQUEST", "UNKNOWN_SYMBOL", ...
+  message: string; // for user
 }
 
 export interface HistoryPoint {
@@ -95,8 +95,8 @@ export interface SessionResponse {
 
 /* Body of every HTTP error the server returns. */
 export interface ApiError {
-  error: string; // stable, for code: "INVALID_CREDENTIALS", "UNAUTHENTICATED", ...
-  message: string; // for people
+  error: string; //"INVALID_CREDENTIALS", "UNAUTHENTICATED", ...
+  message: string; // for user
 }
 
 // ---------------------------------------------------------------------------

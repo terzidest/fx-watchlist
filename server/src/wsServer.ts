@@ -55,11 +55,18 @@ export interface WsLayer {
 // Setup
 // ---------------------------------------------------------------------------
 
-export function attachWsServer(server: Server, engine: PriceEngine, sessions: SessionStore): WsLayer {
+export function attachWsServer(
+  server: Server,
+  engine: PriceEngine,
+  sessions: SessionStore,
+): WsLayer {
   // Handle upgrades directly so we can reject them with an HTTP status.
-  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_INCOMING_BYTES });
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_INCOMING_BYTES,
+  });
   const clients = new Map<WebSocket, ClientState>();
-  let refuseUntil = 0; // epoch ms; new connections are refused until then
+  let refuseUntil = 0; // epoch ms, new connections are refused until then
 
   const removeClient = (ws: WebSocket): void => {
     const state = clients.get(ws);
@@ -72,12 +79,18 @@ export function attachWsServer(server: Server, engine: PriceEngine, sessions: Se
   // Sending
   // ---------------------------------------------------------------------------
 
-  const sendUpdate = (ws: WebSocket, state: ClientState, changed: Quote[]): void => {
+  const sendUpdate = (
+    ws: WebSocket,
+    state: ClientState,
+    changed: Quote[],
+  ): void => {
     if (ws.readyState !== WebSocket.OPEN) return;
 
     // Disconnect slow clients so they resync from a fresh snapshot.
     if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
-      console.warn(`[ws] client too slow (${ws.bufferedAmount} bytes queued), disconnecting`);
+      console.warn(
+        `[ws] client too slow (${ws.bufferedAmount} bytes queued), disconnecting`,
+      );
       ws.terminate();
       return;
     }
@@ -99,7 +112,8 @@ export function attachWsServer(server: Server, engine: PriceEngine, sessions: Se
     const message: ErrorMessage = {
       type: "error",
       code: "INTERNAL",
-      message: "The server hit an unexpected problem and closed the connection.",
+      message:
+        "The server hit an unexpected problem and closed the connection.",
     };
     try {
       ws.send(JSON.stringify(message));
@@ -130,12 +144,21 @@ export function attachWsServer(server: Server, engine: PriceEngine, sessions: Se
       }
 
       const request = parseClientMessage(raw);
-      if (!request) return reject("BAD_REQUEST", "The request was not understood.");
+      if (!request)
+        return reject("BAD_REQUEST", "The request was not understood.");
 
       const points = engine.getHistory(request.symbol);
-      if (!points) return reject("UNKNOWN_SYMBOL", `There is no pair called ${request.symbol}.`);
+      if (!points)
+        return reject(
+          "UNKNOWN_SYMBOL",
+          `There is no pair called ${request.symbol}.`,
+        );
 
-      const reply: HistoryMessage = { type: "history", symbol: request.symbol, points };
+      const reply: HistoryMessage = {
+        type: "history",
+        symbol: request.symbol,
+        points,
+      };
       ws.send(JSON.stringify(reply));
     } catch (err) {
       failClient(ws, err);
@@ -146,52 +169,64 @@ export function attachWsServer(server: Server, engine: PriceEngine, sessions: Se
   // A new connection
   // ---------------------------------------------------------------------------
 
-  wss.on("connection", (ws: WebSocket, _req: IncomingMessage, session: Session) => {
-    const state: ClientState = {
-      sessionId: session.id,
-      seq: 0,
-      isAlive: true,
-      unsubscribe: () => {},
-    };
-    clients.set(ws, state);
-
-    ws.on("pong", () => {
-      state.isAlive = true;
-    });
-    ws.on("message", (data) => handleClientMessage(ws, data));
-    ws.on("error", (err) => {
-      console.error("[ws] socket error:", err.message);
-    });
-    ws.on("close", () => removeClient(ws));
-
-    try {
-      // Send the snapshot and subscribe synchronously so no tick slips between them.
-      const snapshot: SnapshotMessage = {
-        type: "snapshot",
-        seq: state.seq,
-        pairs: engine.getPairs(),
-        quotes: engine.getSnapshot(),
+  wss.on(
+    "connection",
+    (ws: WebSocket, _req: IncomingMessage, session: Session) => {
+      const state: ClientState = {
+        sessionId: session.id,
+        seq: 0,
+        isAlive: true,
+        unsubscribe: () => {},
       };
-      ws.send(JSON.stringify(snapshot));
-      state.unsubscribe = engine.subscribe((changed) => sendUpdate(ws, state, changed));
-    } catch (err) {
-      failClient(ws, err);
-    }
-  });
+      clients.set(ws, state);
+
+      ws.on("pong", () => {
+        state.isAlive = true;
+      });
+      ws.on("message", (data) => handleClientMessage(ws, data));
+      ws.on("error", (err) => {
+        console.error("[ws] socket error:", err.message);
+      });
+      ws.on("close", () => removeClient(ws));
+
+      try {
+        // Send the snapshot and subscribe synchronously so no tick slips between them.
+        const snapshot: SnapshotMessage = {
+          type: "snapshot",
+          seq: state.seq,
+          pairs: engine.getPairs(),
+          quotes: engine.getSnapshot(),
+        };
+        ws.send(JSON.stringify(snapshot));
+        state.unsubscribe = engine.subscribe((changed) =>
+          sendUpdate(ws, state, changed),
+        );
+      } catch (err) {
+        failClient(ws, err);
+      }
+    },
+  );
 
   // ---------------------------------------------------------------------------
   // Accepting or refusing the upgrade
   // ---------------------------------------------------------------------------
 
-  const onUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
+  const onUpgrade = (
+    req: IncomingMessage,
+    socket: Duplex,
+    head: Buffer,
+  ): void => {
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
 
     if (path !== WS_PATH) return rejectUpgrade(socket, 404, "Not Found");
-    if (Date.now() < refuseUntil) return rejectUpgrade(socket, 503, "Service Unavailable");
+    if (Date.now() < refuseUntil)
+      return rejectUpgrade(socket, 503, "Service Unavailable");
 
     // Check the Origin host before accepting a cookie-authenticated upgrade.
     if (!isOriginHostAllowed(req)) {
-      console.warn(`[ws] upgrade refused: origin ${req.headers.origin} does not match host ${req.headers.host}`);
+      console.warn(
+        `[ws] upgrade refused: origin ${req.headers.origin} does not match host ${req.headers.host}`,
+      );
       return rejectUpgrade(socket, 403, "Forbidden");
     }
 
@@ -199,7 +234,9 @@ export function attachWsServer(server: Server, engine: PriceEngine, sessions: Se
     const session = sessions.fromCookieHeader(req.headers.cookie);
     if (!session) return rejectUpgrade(socket, 401, "Unauthorized");
 
-    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req, session));
+    wss.handleUpgrade(req, socket, head, (ws) =>
+      wss.emit("connection", ws, req, session),
+    );
   };
   server.on("upgrade", onUpgrade);
 
@@ -244,13 +281,15 @@ export function attachWsServer(server: Server, engine: PriceEngine, sessions: Se
 
     closeSession(sessionId) {
       for (const [ws, state] of clients) {
-        if (state.sessionId === sessionId) ws.close(CLOSE_SESSION_ENDED, "session ended");
+        if (state.sessionId === sessionId)
+          ws.close(CLOSE_SESSION_ENDED, "session ended");
       }
     },
 
     simulateServerError() {
       const affected = clients.size;
-      for (const ws of [...clients.keys()]) failClient(ws, new Error("Simulated server error (debug endpoint)"));
+      for (const ws of [...clients.keys()])
+        failClient(ws, new Error("Simulated server error (debug endpoint)"));
       return affected;
     },
 
@@ -277,6 +316,8 @@ function isOriginHostAllowed(req: IncomingMessage): boolean {
 }
 
 function rejectUpgrade(socket: Duplex, status: number, reason: string): void {
-  socket.write(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  socket.write(
+    `HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
+  );
   socket.destroy();
 }
