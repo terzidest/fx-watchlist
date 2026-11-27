@@ -40,7 +40,12 @@ dev command after changing configuration.
 ```sh
 npm run typecheck  # Check all workspaces
 npm run build     # Build the client into client/dist
+npm test          # Run the unit tests
 ```
+
+Tests use Node's built-in runner with `tsx`. They cover message validation, socket
+recovery and cleanup, and row batching with pause/resume. Socket tests use a fake
+WebSocket and controlled timers; they do not exercise a real browser or server.
 
 ## Try a connection interruption
 
@@ -108,12 +113,13 @@ is never stored in the browser; the only stored data is the favourites list.
 - Sessions are held in memory. The server does not serve the production client build.
 - Table row actions are mouse-only. Keyboard users can reach controls and headers,
   but cannot favourite pairs or open details from rows.
-- No automated test suite. Slow-client handling and full session expiry are
-  implemented but were not exercised.
+- Browser/server integration, slow-client handling and full session expiry are not
+  covered by the unit tests. Slow-client handling and full expiry have not been
+  exercised manually either.
 - Each start selects 100 of 120 possible pairs, so saved favourites may be absent.
 
 ## Possible improvements
 
-Keyboard and screen-reader support for row actions, automated coverage for validation
-and reconnection, login rate limiting, and durable sessions. A production setup would
+Keyboard and screen-reader support for row actions, integration tests against a real
+server, login rate limiting, and durable sessions. A production setup would
 also serve the built client and disable demo controls by default.
